@@ -1,21 +1,24 @@
 import { Share, Platform } from 'react-native'
-import { DAILY_GOAL, type StreakState } from './streak'
+import type { StreakState } from './streak'
+import { APP_NAME } from '../theme/brand'
 
 const SITE = 'https://shahabgeravesh.github.io/Spanish-Flashcard/'
 
 export async function shareProgress(opts: {
-  streak: StreakState
+  streak?: StreakState
   overall: number
   cardsThisSession?: number
   deckLabel?: string
 }): Promise<boolean> {
   const { streak, overall, cardsThisSession, deckLabel } = opts
   const lines = [
-    `Habla — I'm learning Spanish.`,
-    streak.streak > 0 ? `🔥 ${streak.streak}-day streak` : null,
+    `${APP_NAME} — I'm learning Spanish.`,
+    streak && streak.streak > 0 ? `🔥 ${streak.streak}-day streak` : null,
     cardsThisSession
       ? `Just practiced ${cardsThisSession} cards${deckLabel ? ` in ${deckLabel}` : ''}.`
-      : `Today: ${streak.cardsToday}/${DAILY_GOAL} cards.`,
+      : deckLabel
+        ? `Working through ${deckLabel}.`
+        : null,
     overall > 0 ? `Overall mastery: ${overall}%` : null,
     `Try it free: ${SITE}`,
   ].filter(Boolean) as string[]

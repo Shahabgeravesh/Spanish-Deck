@@ -1,6 +1,6 @@
-# Habla (iOS / Android)
+# Spanish Deck (iOS / Android)
 
-React Native (Expo) app for Habla — the same Spanish practice content as the website:
+React Native (Expo) app for **Spanish Deck** — the same Spanish practice content as the website:
 
 **Web (unchanged):** https://shahabgeravesh.github.io/Spanish-Flashcard/
 
@@ -27,7 +27,7 @@ Press `i` for iOS Simulator or scan the QR code with Expo Go.
 
 ## App Store setup (production)
 
-1. **Apple Developer** account ($99/year) and an App Store Connect app named **Habla**.
+1. **Apple Developer** account ($99/year) and an App Store Connect app named **Spanish Deck**.
 2. Install EAS CLI and log in:
    ```bash
    npm install -g eas-cli

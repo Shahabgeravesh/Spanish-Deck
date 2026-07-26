@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Habla",
+    "name": "Spanish Deck",
     "slug": "habla",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -10,14 +10,14 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#E0F2FE"
+      "backgroundColor": "#FFE8D6"
     },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.habla.spanish",
       "buildNumber": "1",
       "infoPlist": {
-        "CFBundleDisplayName": "Habla",
+        "CFBundleDisplayName": "Spanish Deck",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -25,7 +25,7 @@
       "package": "com.habla.spanish",
       "versionCode": 1,
       "adaptiveIcon": {
-          "backgroundColor": "#E0F2FE",
+          "backgroundColor": "#FFE8D6",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

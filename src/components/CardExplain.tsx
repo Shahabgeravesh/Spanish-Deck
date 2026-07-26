@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native'
 import { resolveCardExample } from '../lib/cardExample'
-import { colors } from '../theme/tokens'
+import { colors, radius } from '../theme/tokens'
+import { fonts } from '../theme/typography'
 
 type Props = {
   tip?: string
@@ -11,7 +12,7 @@ type Props = {
   visible?: boolean
 }
 
-/** Example-first learning note under the card after reveal. */
+/** Compact example note under the card after reveal. */
 export function CardExplain({
   tip,
   front,
@@ -34,16 +35,11 @@ export function CardExplain({
     <View style={styles.wrap} accessibilityLiveRegion="polite">
       {example ? (
         <View style={styles.example}>
-          <Text style={styles.label}>Example</Text>
           <Text style={styles.es}>{example.es}</Text>
           <Text style={styles.en}>{example.en}</Text>
         </View>
-      ) : null}
-      {tip ? (
-        <View style={styles.why}>
-          <Text style={styles.label}>Why it works</Text>
-          <Text style={styles.tip}>{tip}</Text>
-        </View>
+      ) : tip ? (
+        <Text style={styles.tip}>{tip}</Text>
       ) : null}
     </View>
   )
@@ -51,43 +47,33 @@ export function CardExplain({
 
 const styles = StyleSheet.create({
   wrap: {
-    marginTop: 14,
-    gap: 10,
+    marginTop: 2,
   },
   example: {
-    backgroundColor: 'rgba(14, 116, 144, 0.08)',
-    borderRadius: 14,
+    backgroundColor: colors.skySoft,
+    borderRadius: radius.sm,
     paddingVertical: 12,
     paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(14, 116, 144, 0.14)',
-  },
-  why: {
-    paddingHorizontal: 4,
-  },
-  label: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    color: colors.inkMuted,
-    marginBottom: 6,
   },
   es: {
-    fontSize: 18,
-    fontWeight: '600',
+    fontFamily: fonts.display,
+    fontSize: 16,
     color: colors.ink,
-    lineHeight: 26,
+    lineHeight: 22,
+    letterSpacing: -0.2,
   },
   en: {
     marginTop: 4,
-    fontSize: 14,
+    fontFamily: fonts.ui,
+    fontSize: 13,
     color: colors.inkMuted,
-    lineHeight: 20,
+    lineHeight: 18,
   },
   tip: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontFamily: fonts.ui,
+    fontSize: 13,
+    lineHeight: 19,
     color: colors.inkMuted,
+    paddingHorizontal: 2,
   },
 })

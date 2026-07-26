@@ -1,15 +1,20 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect } from '@react-navigation/native'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import { stories } from '../data/stories'
 import { loadStoryProgress } from '../lib/storyProgress'
-import { colors } from '../theme/tokens'
+import { colors, radius, space } from '../theme/tokens'
+import { fonts } from '../theme/typography'
+import { Atmosphere } from '../components/Atmosphere'
+import { PressDepth } from '../components/PressDepth'
 import type { RootStackParamList } from '../navigation/types'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Stories'>
 
 export function StoriesScreen({ navigation }: Props) {
+  const insets = useSafeAreaInsets()
   const [doneIds, setDoneIds] = useState(
     () => new Set(loadStoryProgress().understoodIds),
   )
@@ -27,90 +32,101 @@ export function StoriesScreen({ navigation }: Props) {
   const doneCount = list.filter((s) => doneIds.has(s.id)).length
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <Pressable onPress={() => navigation.goBack()} style={styles.back}>
-        <Text style={styles.backText}>← Home</Text>
-      </Pressable>
-      <Text style={styles.title}>Stories</Text>
-      <Text style={styles.blurb}>
-        One short night at a time — read aloud, then mark Got it. {doneCount}/
-        {list.length} done.
-      </Text>
-      {list.map((story) => {
-        const done = doneIds.has(story.id)
-        return (
-          <Pressable
-            key={story.id}
-            style={[styles.card, done && styles.cardDone]}
-            onPress={() => navigation.navigate('Story', { storyId: story.id })}
-          >
-            <View style={styles.cardTop}>
-              <Text style={styles.cardTitle}>
-                Night {story.night} · {story.title}
-              </Text>
-              {done ? <Text style={styles.doneTag}>Done</Text> : null}
-            </View>
-            <Text style={styles.cardBlurb}>{story.titleEn}</Text>
-          </Pressable>
-        )
-      })}
-    </ScrollView>
+    <View style={styles.root}>
+      <Atmosphere tone="story" />
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32 },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <Pressable onPress={() => navigation.goBack()} style={styles.back}>
+          <Text style={styles.backText}>← Home</Text>
+        </Pressable>
+        <Text style={styles.title}>Stories</Text>
+        <Text style={styles.progress}>
+          {doneCount}/{list.length} nights
+        </Text>
+
+        <View style={styles.list}>
+          {list.map((story) => {
+            const done = doneIds.has(story.id)
+            return (
+              <PressDepth
+                key={story.id}
+                style={[styles.row, done && styles.rowDone]}
+                depth={0.025}
+                haptic="selection"
+                onPress={() =>
+                  navigation.navigate('Story', { storyId: story.id })
+                }
+              >
+                <Text style={[styles.nightNum, done && styles.nightNumDone]}>
+                  {story.night}
+                </Text>
+                <Text style={styles.cardTitle} numberOfLines={1}>
+                  {story.title}
+                </Text>
+              </PressDepth>
+            )
+          })}
+        </View>
+      </ScrollView>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 20, paddingTop: 56, paddingBottom: 40, gap: 10 },
-  back: { alignSelf: 'flex-start' },
+  root: { flex: 1 },
+  content: {
+    paddingHorizontal: space.xl,
+    gap: 8,
+  },
+  back: { alignSelf: 'flex-start', marginBottom: 8 },
   backText: {
-    fontFamily: 'DMSans_700Bold',
+    fontFamily: fonts.uiBold,
     color: colors.accentDeep,
     fontSize: 16,
   },
   title: {
-    fontFamily: 'Fraunces_700Bold',
-    fontSize: 32,
+    fontFamily: fonts.display,
+    fontSize: 34,
     color: colors.ink,
+    letterSpacing: -0.8,
   },
-  blurb: {
-    fontFamily: 'DMSans_500Medium',
+  progress: {
+    fontFamily: fonts.uiBold,
     color: colors.inkMuted,
-    marginBottom: 6,
-    lineHeight: 22,
+    fontSize: 14,
+    marginBottom: 16,
   },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  cardDone: {
-    borderColor: colors.good,
-    backgroundColor: colors.goodSoft,
-  },
-  cardTop: {
+  list: { gap: 8 },
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
+    gap: 14,
+    backgroundColor: colors.surfaceMute,
+    borderRadius: radius.md,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+  },
+  rowDone: {
+    backgroundColor: colors.mintSoft,
+  },
+  nightNum: {
+    fontFamily: fonts.display,
+    fontSize: 16,
+    color: colors.mintDeep,
+    width: 28,
+  },
+  nightNumDone: {
+    color: colors.mint,
   },
   cardTitle: {
     flex: 1,
-    fontFamily: 'DMSans_700Bold',
+    fontFamily: fonts.uiBold,
     color: colors.ink,
     fontSize: 16,
-  },
-  doneTag: {
-    fontFamily: 'DMSans_700Bold',
-    fontSize: 11,
-    color: colors.good,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  cardBlurb: {
-    fontFamily: 'DMSans_500Medium',
-    color: colors.inkMuted,
-    marginTop: 4,
   },
 })

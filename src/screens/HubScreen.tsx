@@ -1,7 +1,14 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  Animated,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
 import { LinearGradient } from 'expo-linear-gradient'
 import * as Haptics from 'expo-haptics'
-import { useCallback, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect } from '@react-navigation/native'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
@@ -15,14 +22,24 @@ import { loadSession } from '../lib/session'
 import { FLASH_TRACKS, getFlashDeck, type FlashTrackId } from '../lib/tracks'
 import { examMasteryPercent, loadExamProgress } from '../lib/examProgress'
 import { pullKey } from '../lib/storage'
-import {
-  DAILY_GOAL,
-  goalProgress,
-  loadStreak,
-  type StreakState,
-} from '../lib/streak'
+import { loadStreak, type StreakState } from '../lib/streak'
 import { shareProgress } from '../lib/share'
-import { colors, decks, modes, type ModeId } from '../theme/tokens'
+import {
+  colors,
+  decks,
+  gradients,
+  lift,
+  liftHero,
+  liftSoft,
+  modes,
+  radius,
+  space,
+  type ModeId,
+} from '../theme/tokens'
+import { fonts } from '../theme/typography'
+import { Atmosphere } from '../components/Atmosphere'
+import { PressDepth } from '../components/PressDepth'
+import { APP_NAME } from '../theme/brand'
 import type { RootStackParamList } from '../navigation/types'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>
@@ -60,6 +77,8 @@ export function HubScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets()
   const [streak, setStreak] = useState<StreakState>(() => loadStreak())
   const [, setTick] = useState(0)
+  const enter = useRef(new Animated.Value(0)).current
+  const modesAnim = useRef(new Animated.Value(0)).current
 
   useFocusEffect(
     useCallback(() => {
@@ -74,6 +93,21 @@ export function HubScreen({ navigation }: Props) {
     }, []),
   )
 
+  useEffect(() => {
+    Animated.sequence([
+      Animated.timing(enter, {
+        toValue: 1,
+        duration: 480,
+        useNativeDriver: true,
+      }),
+      Animated.timing(modesAnim, {
+        toValue: 1,
+        duration: 420,
+        useNativeDriver: true,
+      }),
+    ]).start()
+  }, [enter, modesAnim])
+
   const continueId = pickContinueDeck()
   const continueMeta = decks[continueId]
   const stats = deckStats(continueId)
@@ -84,8 +118,10 @@ export function HubScreen({ navigation }: Props) {
       flashIds.length,
   )
   const examPct = examMasteryPercent(loadExamProgress())
-  const goalPct = Math.round(goalProgress(streak) * 100)
-  const goalDone = streak.cardsToday >= DAILY_GOAL
+  const stillLearning = flashIds.reduce(
+    (sum, id) => sum + deckStats(id).left,
+    0,
+  )
 
   const openMode = (mode: ModeId) => {
     if (mode === 'practice') navigation.navigate('Practice')
@@ -99,291 +135,283 @@ export function HubScreen({ navigation }: Props) {
   }
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <LinearGradient
-        colors={['#7DD3FC', '#BAE6FD', '#F0F9FF']}
-        start={{ x: 0.1, y: 0 }}
-        end={{ x: 0.9, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}
+    <View style={[styles.root, { paddingTop: insets.top + 4 }]}>
+      <Atmosphere tone="hub" />
+      <Animated.View
+        style={[
+          styles.scrollWrap,
+          {
+            opacity: enter,
+            transform: [
+              {
+                translateY: enter.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [12, 0],
+                }),
+              },
+            ],
+          },
+        ]}
       >
-        <View style={styles.topRow}>
-          <Text style={styles.brand}>Habla</Text>
-          <Pressable style={styles.shareBtn} onPress={() => void onShare()}>
-            <Text style={styles.shareBtnText}>Share</Text>
-          </Pressable>
-        </View>
-        <Text style={styles.tagline}>Spanish in short, addictive bursts.</Text>
-
-        <View style={styles.statsRow}>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>
-              {streak.streak > 0 ? streak.streak : '—'}
-            </Text>
-            <Text style={styles.statLabel}>Day streak</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>{overall}%</Text>
-            <Text style={styles.statLabel}>Mastery</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>
-              {streak.cardsToday}/{DAILY_GOAL}
-            </Text>
-            <Text style={styles.statLabel}>Today</Text>
-          </View>
-        </View>
-
-        <View style={styles.goalBlock}>
-          <View style={styles.goalHead}>
-            <Text style={styles.goalTitle}>
-              {goalDone ? 'Daily goal crushed' : 'Daily goal'}
-            </Text>
-            <Text style={styles.goalPct}>{goalPct}%</Text>
-          </View>
-          <View style={styles.goalTrack}>
-            <View style={[styles.goalFill, { width: `${goalPct}%` }]} />
-          </View>
-          <Text style={styles.goalHint}>
-            {goalDone
-              ? 'Share your streak — then keep the chain alive tomorrow.'
-              : `${DAILY_GOAL - streak.cardsToday} cards left to lock today’s streak.`}
-          </Text>
-        </View>
-
-        <Pressable
-          style={styles.continue}
-          onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
-            navigation.navigate('Practice', { deck: continueId })
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={`Continue ${continueMeta.label}`}
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
         >
-          <LinearGradient
-            colors={['#0EA5E9', '#0284C7']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.continueGrad}
+          <View style={styles.topRow}>
+            <Text style={styles.brand}>{APP_NAME}</Text>
+            <Pressable onPress={() => void onShare()} hitSlop={12}>
+              <Text style={styles.shareLink}>Share</Text>
+            </Pressable>
+          </View>
+          <Text style={styles.tagline}>Spanish practice that feels premium.</Text>
+
+          <View style={styles.statsRow}>
+            <View style={styles.statChip}>
+              <Text style={[styles.statValue, { color: colors.coral }]}>
+                {streak.streak > 0 ? streak.streak : '—'}
+              </Text>
+              <Text style={styles.statLabel}>Day streak</Text>
+            </View>
+            <View style={styles.statChip}>
+              <Text style={[styles.statValue, { color: colors.accentDeep }]}>
+                {overall}%
+              </Text>
+              <Text style={styles.statLabel}>Mastery</Text>
+            </View>
+            <View style={styles.statChip}>
+              <Text style={[styles.statValue, { color: colors.mint }]}>
+                {stillLearning}
+              </Text>
+              <Text style={styles.statLabel}>Still open</Text>
+            </View>
+          </View>
+
+          <PressDepth
+            style={styles.continue}
+            depth={0.04}
+            haptic="medium"
+            onPress={() =>
+              navigation.navigate('Practice', { deck: continueId })
+            }
+            accessibilityLabel={`Continue practicing ${continueMeta.label}`}
           >
-            <Text style={styles.continueKicker}>Continue</Text>
-            <Text style={styles.continueTitle}>{continueMeta.label}</Text>
-            <Text style={styles.continueMeta}>
-              {stats.left > 0
-                ? `${Math.min(DAILY_GOAL, stats.left)} cards · ${stats.mastery}% mastered`
-                : 'Pick a fresh deck or review'}
-            </Text>
-          </LinearGradient>
-        </Pressable>
+            <LinearGradient
+              colors={[...gradients.continue]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.continueGrad}
+            >
+              <View style={styles.continueSheen} />
+              <Text style={styles.continueKicker}>Pick up where you left</Text>
+              <Text style={styles.continueTitle}>{continueMeta.label}</Text>
+              <Text style={styles.continueMeta}>
+                {stats.left > 0
+                  ? `${stats.left} cards waiting · ${stats.mastery}% mastered`
+                  : 'Open Practice to choose a deck'}
+              </Text>
+            </LinearGradient>
+          </PressDepth>
 
-        <Text style={styles.sectionLabel}>Modes</Text>
-        <View style={styles.modes}>
-          {(Object.keys(modes) as ModeId[]).map((id) => {
-            const m = modes[id]
-            const detail =
-              id === 'practice'
-                ? `${flashIds.length} decks`
-                : id === 'exam'
-                  ? `${examPct}% best`
-                  : '31 nights'
-            return (
-              <Pressable
-                key={id}
-                style={styles.mode}
-                onPress={() => openMode(id)}
-              >
-                <View style={[styles.modeDot, { backgroundColor: m.tint }]} />
-                <View style={styles.modeCopy}>
-                  <Text style={styles.modeTitle}>{m.label}</Text>
-                  <Text style={styles.modeBlurb}>{m.blurb}</Text>
-                </View>
-                <Text style={styles.modeDetail}>{detail}</Text>
-              </Pressable>
-            )
-          })}
-        </View>
-
-        <Text style={styles.footnote}>
-          Progress is saved on this phone · Reset clears only what you choose
-        </Text>
-      </ScrollView>
+          <Animated.View
+            style={[
+              styles.modes,
+              {
+                opacity: modesAnim,
+                transform: [
+                  {
+                    translateY: modesAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [14, 0],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            {(Object.keys(modes) as ModeId[]).map((id) => {
+              const m = modes[id]
+              const detail =
+                id === 'practice'
+                  ? `${flashIds.length} decks`
+                  : id === 'exam'
+                    ? `${examPct}% best`
+                    : '31 nights'
+              return (
+                <PressDepth
+                  key={id}
+                  style={[styles.mode, { backgroundColor: colors.surface }]}
+                  onPress={() => openMode(id)}
+                  depth={0.03}
+                  haptic="selection"
+                >
+                  <View style={styles.modeInner}>
+                    <View
+                      style={[styles.modeRail, { backgroundColor: m.tint }]}
+                    />
+                    <View style={styles.modeCopy}>
+                      <Text style={styles.modeTitle}>{m.label}</Text>
+                      <Text style={styles.modeBlurb}>{m.blurb}</Text>
+                    </View>
+                    <Text style={[styles.modeDetail, { color: m.tint }]}>
+                      {detail}
+                    </Text>
+                  </View>
+                </PressDepth>
+              )
+            })}
+          </Animated.View>
+        </ScrollView>
+      </Animated.View>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { paddingHorizontal: 20, paddingBottom: 36 },
+  scrollWrap: { flex: 1 },
+  scroll: {
+    paddingHorizontal: space.xl,
+    paddingBottom: 48,
+    paddingTop: 8,
+  },
   topRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     justifyContent: 'space-between',
+    marginBottom: 4,
   },
   brand: {
-    fontFamily: 'Fraunces_700Bold',
-    fontSize: 44,
+    fontFamily: fonts.display,
+    fontSize: 40,
     color: colors.ink,
     letterSpacing: -1.4,
+    lineHeight: 44,
+    flexShrink: 1,
   },
-  shareBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 99,
-    backgroundColor: 'rgba(255,255,255,0.85)',
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  shareBtnText: {
-    fontFamily: 'DMSans_700Bold',
-    color: colors.accentDeep,
-    fontSize: 14,
+  shareLink: {
+    fontFamily: fonts.uiBold,
+    color: colors.coral,
+    fontSize: 15,
+    paddingBottom: 8,
   },
   tagline: {
-    fontFamily: 'DMSans_500Medium',
-    fontSize: 16,
-    color: colors.inkMuted,
-    marginTop: 2,
-    marginBottom: 18,
+    fontFamily: fonts.ui,
+    fontSize: 17,
+    color: colors.inkSoft,
+    marginBottom: space.lg,
+    marginTop: 4,
   },
-  statsRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  statCard: {
+  statsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: space.lg,
+  },
+  statChip: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.88)',
-    borderRadius: 16,
+    backgroundColor: colors.surfaceMute,
+    borderRadius: radius.md,
     paddingVertical: 14,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(186,230,253,0.85)',
+    gap: 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.9)',
+    ...liftSoft,
   },
   statValue: {
-    fontFamily: 'Fraunces_700Bold',
-    fontSize: 26,
-    color: colors.ink,
+    fontFamily: fonts.display,
+    fontSize: 24,
+    letterSpacing: -0.4,
   },
   statLabel: {
-    fontFamily: 'DMSans_700Bold',
+    fontFamily: fonts.uiBold,
     fontSize: 11,
     color: colors.inkMuted,
-    marginTop: 2,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  goalBlock: {
-    backgroundColor: 'rgba(255,255,255,0.88)',
-    borderRadius: 18,
-    padding: 14,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(186,230,253,0.85)',
-    gap: 8,
-  },
-  goalHead: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-  },
-  goalTitle: {
-    fontFamily: 'DMSans_700Bold',
-    fontSize: 15,
-    color: colors.ink,
-  },
-  goalPct: {
-    fontFamily: 'Fraunces_700Bold',
-    fontSize: 18,
-    color: colors.accentDeep,
-  },
-  goalTrack: {
-    height: 8,
-    borderRadius: 99,
-    backgroundColor: colors.accentSoft,
-    overflow: 'hidden',
-  },
-  goalFill: {
-    height: '100%',
-    borderRadius: 99,
-    backgroundColor: colors.accentDeep,
-  },
-  goalHint: {
-    fontFamily: 'DMSans_500Medium',
-    fontSize: 13,
-    color: colors.inkMuted,
-    lineHeight: 18,
+    letterSpacing: 0.2,
   },
   continue: {
-    borderRadius: 22,
+    borderRadius: radius.xl,
     overflow: 'hidden',
-    marginBottom: 22,
-    shadowColor: '#0284C7',
-    shadowOpacity: 0.28,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 4,
+    marginBottom: space.xl,
+    ...liftHero,
   },
-  continueGrad: { padding: 20, gap: 4 },
+  continueGrad: {
+    width: '100%',
+    paddingVertical: 28,
+    paddingHorizontal: 24,
+    gap: 6,
+    overflow: 'hidden',
+    minHeight: 140,
+    justifyContent: 'center',
+  },
+  continueSheen: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 2,
+    backgroundColor: 'rgba(255,255,255,0.5)',
+  },
   continueKicker: {
-    fontFamily: 'DMSans_700Bold',
-    color: 'rgba(255,255,255,0.85)',
-    fontSize: 12,
-    letterSpacing: 1,
+    fontFamily: fonts.uiBold,
+    color: 'rgba(255,255,255,0.82)',
+    fontSize: 11,
+    letterSpacing: 1.3,
     textTransform: 'uppercase',
   },
   continueTitle: {
-    fontFamily: 'Fraunces_700Bold',
-    color: '#fff',
-    fontSize: 28,
+    fontFamily: fonts.display,
+    color: colors.onAccent,
+    fontSize: 34,
+    letterSpacing: -0.8,
   },
   continueMeta: {
-    fontFamily: 'DMSans_500Medium',
-    color: 'rgba(255,255,255,0.9)',
+    fontFamily: fonts.ui,
+    color: 'rgba(255,255,255,0.92)',
     fontSize: 15,
+    marginTop: 2,
   },
-  sectionLabel: {
-    fontFamily: 'DMSans_700Bold',
-    fontSize: 12,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    color: colors.inkMuted,
-    marginBottom: 10,
-  },
-  modes: { gap: 10 },
+  modes: { gap: 12 },
   mode: {
+    width: '100%',
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.9)',
+    overflow: 'hidden',
+    ...lift,
+  },
+  modeInner: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    borderRadius: 18,
-    paddingVertical: 16,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(186,230,253,0.8)',
+    gap: 14,
+    paddingVertical: 18,
+    paddingRight: 18,
+    paddingLeft: 0,
   },
-  modeDot: { width: 14, height: 14, borderRadius: 7 },
-  modeCopy: { flex: 1, gap: 2 },
+  modeRail: {
+    width: 5,
+    alignSelf: 'stretch',
+    minHeight: 48,
+  },
+  modeCopy: {
+    flex: 1,
+    gap: 2,
+    paddingLeft: 4,
+  },
   modeTitle: {
-    fontFamily: 'Fraunces_700Bold',
-    fontSize: 20,
+    fontFamily: fonts.display,
+    fontSize: 22,
     color: colors.ink,
+    letterSpacing: -0.3,
   },
   modeBlurb: {
-    fontFamily: 'DMSans_500Medium',
+    fontFamily: fonts.ui,
+    fontSize: 13,
     color: colors.inkMuted,
-    fontSize: 14,
   },
   modeDetail: {
-    fontFamily: 'DMSans_700Bold',
-    color: colors.accentDeep,
+    fontFamily: fonts.uiBold,
     fontSize: 13,
-  },
-  footnote: {
-    marginTop: 22,
-    textAlign: 'center',
-    fontFamily: 'DMSans_500Medium',
-    color: colors.inkMuted,
-    fontSize: 12,
-    lineHeight: 18,
   },
 })

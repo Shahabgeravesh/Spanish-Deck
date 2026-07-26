@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
+  Animated,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native'
-import { LinearGradient } from 'expo-linear-gradient'
 import * as Haptics from 'expo-haptics'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect } from '@react-navigation/native'
@@ -30,14 +30,21 @@ import {
 import { getTrackReverse, saveSession } from '../lib/session'
 import { speakSpanish, stopSpeaking } from '../lib/speak'
 import { flushStorage, pullKey } from '../lib/storage'
-import { recordCardReviewed, loadStreak, DAILY_GOAL } from '../lib/streak'
+import { recordCardReviewed } from '../lib/streak'
 import { shareProgress } from '../lib/share'
 import { FLASH_TRACKS, getFlashDeck, type FlashTrackId } from '../lib/tracks'
-import { colors, decks, SESSION_SIZE, type DeckId } from '../theme/tokens'
+import { colors, decks, liftHero, radius, space, type DeckId } from '../theme/tokens'
+import { fonts } from '../theme/typography'
 import { DirectionToggle } from '../components/DirectionToggle'
 import { CardExplain } from '../components/CardExplain'
+import { Atmosphere } from '../components/Atmosphere'
+import { PressDepth } from '../components/PressDepth'
+import {
+  VerdictFlash,
+  type Verdict,
+} from '../components/VerdictFlash'
 
-type Phase = 'pick' | 'study' | 'sessionDone' | 'deckDone'
+type Phase = 'pick' | 'study' | 'deckDone'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Practice'>
 
@@ -61,8 +68,10 @@ export function PracticeScreen({ navigation, route }: Props) {
   )
   const [flipped, setFlipped] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [sessionLeft, setSessionLeft] = useState(SESSION_SIZE)
-  const [sessionAnswered, setSessionAnswered] = useState(0)
+  const [speaking, setSpeaking] = useState(false)
+  const [verdict, setVerdict] = useState<Verdict>(null)
+  const flipAnim = useRef(new Animated.Value(0)).current
+  const pendingFinish = useRef<PersistedProgress | null>(null)
 
   const def = FLASH_TRACKS[deckId]
   const deck = useMemo(() => getFlashDeck(deckId), [deckId])
@@ -115,8 +124,6 @@ export function PracticeScreen({ navigation, route }: Props) {
       const next = { ...base, queue, index }
       setProgress(next)
       saveProgress(next, key, nextDeck)
-      setSessionLeft(Math.min(SESSION_SIZE, left))
-      setSessionAnswered(0)
       setFlipped(false)
       setPhase('study')
       void flushStorage()
@@ -141,6 +148,8 @@ export function PracticeScreen({ navigation, route }: Props) {
   )
 
   const onBack = () => {
+    stopSpeaking()
+    setSpeaking(false)
     saveProgress(progress, def.storageKey, deck)
     saveSession({ lastTrack: deckId })
     void flushStorage().finally(() => navigation.goBack())
@@ -148,6 +157,7 @@ export function PracticeScreen({ navigation, route }: Props) {
 
   const selectDeck = (id: FlashTrackId) => {
     stopSpeaking()
+    setSpeaking(false)
     saveProgress(progress, def.storageKey, deck)
     void flushStorage()
     setReverse(getTrackReverse(id))
@@ -156,49 +166,77 @@ export function PracticeScreen({ navigation, route }: Props) {
 
   const flip = () => {
     if (!current) return
-    setFlipped(!flipped)
-    if (flipped) stopSpeaking()
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
+    const next = !flipped
+    Animated.sequence([
+      Animated.timing(flipAnim, {
+        toValue: 1,
+        duration: 110,
+        useNativeDriver: true,
+      }),
+      Animated.timing(flipAnim, {
+        toValue: 0,
+        duration: 160,
+        useNativeDriver: true,
+      }),
+    ]).start()
+    setTimeout(() => {
+      setFlipped(next)
+      if (!next || speaking) {
+        stopSpeaking()
+        setSpeaking(false)
+      }
+    }, 110)
   }
 
   const listen = () => {
     if (!current) return
+    if (speaking) {
+      stopSpeaking()
+      setSpeaking(false)
+      return
+    }
     const spanish = reverse ? current.front : current.back
-    speakSpanish(current.speak ?? spanish)
+    setSpeaking(true)
+    speakSpanish(current.speak ?? spanish, {
+      onDone: () => setSpeaking(false),
+      onStopped: () => setSpeaking(false),
+    })
   }
 
   const finishCard = (next: PersistedProgress) => {
-    const answered = sessionAnswered + 1
-    const remaining = sessionLeft - 1
-    setSessionAnswered(answered)
-    setSessionLeft(remaining)
     recordCardReviewed(1)
     persist(next)
     setFlipped(false)
     setBusy(false)
+    setVerdict(null)
+    pendingFinish.current = null
 
     if (next.queue.length === 0) {
       setPhase('deckDone')
-      return
     }
-    if (remaining <= 0) {
-      setPhase('sessionDone')
-    }
+  }
+
+  const playVerdict = (kind: 'good' | 'miss', next: PersistedProgress) => {
+    setBusy(true)
+    setVerdict(kind)
+    pendingFinish.current = next
+    setTimeout(() => {
+      const pending = pendingFinish.current
+      if (pending) finishCard(pending)
+    }, 520)
   }
 
   const onGotIt = () => {
     if (!current || !flipped || busy) return
-    setBusy(true)
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-    const next = markCorrect(deck, progress, current.id)
-    setTimeout(() => finishCard(next), 220)
+    playVerdict('good', markCorrect(deck, progress, current.id))
   }
 
   const onMissed = () => {
     if (!current || !flipped || busy) return
-    setBusy(true)
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)
-    const next = markIncorrect(deck, progress, current.id)
-    setTimeout(() => finishCard(next), 220)
+    playVerdict('miss', markIncorrect(deck, progress, current.id))
   }
 
   const resetDeck = () => {
@@ -234,14 +272,9 @@ export function PracticeScreen({ navigation, route }: Props) {
       : current.back
     : ''
 
-  const sessionTotal = sessionAnswered + sessionLeft
-
   return (
     <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
-      <LinearGradient
-        colors={['#E0F2FE', '#F0F9FF', '#F8FAFC']}
-        style={StyleSheet.absoluteFill}
-      />
+      <Atmosphere tone="practice" />
 
       <View style={styles.topBar}>
         <Pressable onPress={onBack} hitSlop={12}>
@@ -268,7 +301,10 @@ export function PracticeScreen({ navigation, route }: Props) {
               onPress={() => selectDeck(id)}
               style={[
                 styles.chip,
-                active && { backgroundColor: tint, borderColor: tint },
+                active && {
+                  backgroundColor: tint,
+                  borderColor: tint,
+                },
               ]}
             >
               <Text style={[styles.chipText, active && styles.chipTextOn]}>
@@ -283,8 +319,8 @@ export function PracticeScreen({ navigation, route }: Props) {
         <View style={styles.panel}>
           <Text style={styles.heroTitle}>Pick a deck</Text>
           <Text style={styles.blurb}>
-            Short sessions of {SESSION_SIZE} cards. Your progress is saved until
-            you hit Reset.
+            Study the full deck like on the website. Progress is saved until you
+            hit Reset.
           </Text>
           <Pressable
             style={styles.primary}
@@ -297,115 +333,130 @@ export function PracticeScreen({ navigation, route }: Props) {
 
       {phase === 'study' && current && (
         <View style={styles.panel}>
-          <View style={styles.metaRow}>
-            <Text style={styles.metaStrong}>{meta.label}</Text>
-            <Text style={styles.metaMuted}>
-              {sessionAnswered}/{sessionTotal || SESSION_SIZE} · {mastery}%
-            </Text>
+          <View style={styles.studyTop}>
+            <View style={styles.metaRow}>
+              <Text style={styles.metaStrong}>{meta.label}</Text>
+              <Text style={styles.metaMuted}>
+                {learningLeft} left · {mastery}%
+              </Text>
+            </View>
+
+            <DirectionToggle
+              reverse={reverse}
+              onChange={(on) => {
+                setReverse(on)
+                saveSession({ reverseByTrack: { [deckId]: on } })
+                setFlipped(false)
+              }}
+            />
+
+            <PressDepth
+              onPress={flip}
+              depth={0.028}
+              haptic="none"
+              style={styles.cardPress}
+            >
+              <Animated.View
+                style={[
+                  styles.card,
+                  {
+                    borderColor: meta.tint,
+                    transform: [
+                      {
+                        scale: flipAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [1, 0.94],
+                        }),
+                      },
+                      {
+                        translateY: flipAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0, 8],
+                        }),
+                      },
+                      {
+                        rotate: flipAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: ['0deg', '-2.5deg'],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <View
+                  style={[styles.cardAccent, { backgroundColor: meta.tint }]}
+                />
+                <View style={styles.cardSheen} />
+                <Text style={styles.cardLabel}>
+                  {flipped
+                    ? reverse
+                      ? 'English'
+                      : 'Español'
+                    : reverse
+                      ? 'Español'
+                      : 'English'}
+                </Text>
+                <Text style={styles.cardText}>
+                  {flipped ? answer : prompt}
+                </Text>
+                {!flipped ? (
+                  <Text style={styles.hint}>Tap to reveal</Text>
+                ) : (
+                  <Text style={styles.streak}>
+                    {streak}/{STREAK_TO_LEARNED}
+                  </Text>
+                )}
+                <VerdictFlash verdict={verdict} />
+              </Animated.View>
+            </PressDepth>
+
+            {flipped && current ? (
+              <CardExplain
+                visible
+                tip={current.tip}
+                front={current.front}
+                back={current.back}
+                exampleEs={current.exampleEs}
+                exampleEn={current.exampleEn}
+              />
+            ) : null}
           </View>
 
-          <DirectionToggle
-            reverse={reverse}
-            onChange={(on) => {
-              setReverse(on)
-              saveSession({ reverseByTrack: { [deckId]: on } })
-              setFlipped(false)
-            }}
-          />
-
-          <Pressable
-            style={[styles.card, { borderColor: meta.tint }]}
-            onPress={flip}
-          >
-            <Text style={styles.cardLabel}>
-              {flipped
-                ? reverse
-                  ? 'English'
-                  : 'Español'
-                : reverse
-                  ? 'Español'
-                  : 'English'}
-            </Text>
-            <Text style={styles.cardText}>{flipped ? answer : prompt}</Text>
-            {!flipped ? (
-              <Text style={styles.hint}>Tap to reveal</Text>
-            ) : (
-              <Text style={styles.streak}>
-                Streak {streak}/{STREAK_TO_LEARNED}
-              </Text>
-            )}
-          </Pressable>
-
-          {flipped && current ? (
-            <CardExplain
-              visible
-              tip={current.tip}
-              front={current.front}
-              back={current.back}
-              exampleEs={current.exampleEs}
-              exampleEn={current.exampleEn}
-            />
-          ) : null}
-
-          <Pressable style={styles.listenBtn} onPress={listen}>
-            <Text style={styles.listenText}>Listen</Text>
-          </Pressable>
-
-          <View style={styles.actions}>
+          <View style={styles.bottomBar}>
             <Pressable
-              style={[styles.gotIt, (!flipped || busy) && styles.disabled]}
-              onPress={onGotIt}
-              disabled={!flipped || busy}
-              accessibilityLabel="Got it"
+              onPress={listen}
+              hitSlop={8}
+              accessibilityLabel={speaking ? 'Stop listening' : 'Listen'}
+              style={styles.listenHit}
             >
-              <Text style={styles.gotItText}>✓ Got it</Text>
+              <Text
+                style={[styles.listenLink, speaking && styles.listenLinkStop]}
+              >
+                {speaking ? 'Stop' : 'Listen'}
+              </Text>
             </Pressable>
-            <Pressable
+            <PressDepth
               style={[styles.missed, (!flipped || busy) && styles.disabled]}
               onPress={onMissed}
               disabled={!flipped || busy}
+              haptic="selection"
               accessibilityLabel="Missed"
             >
               <Text style={styles.missedText}>Missed</Text>
-            </Pressable>
+            </PressDepth>
+            <PressDepth
+              style={[styles.gotIt, (!flipped || busy) && styles.disabled]}
+              onPress={onGotIt}
+              disabled={!flipped || busy}
+              haptic="medium"
+              accessibilityLabel="Got it"
+            >
+              <Text style={styles.gotItText}>Got it</Text>
+            </PressDepth>
           </View>
         </View>
       )}
-
-      {phase === 'sessionDone' && (() => {
-        const s = loadStreak()
-        return (
-          <View style={styles.panel}>
-            <Text style={styles.heroTitle}>Session locked in</Text>
-            <Text style={styles.blurb}>
-              {sessionAnswered} cards in {meta.label}. Streak {s.streak} · today{' '}
-              {s.cardsToday}/{DAILY_GOAL}. Progress is saved.
-            </Text>
-            <Pressable
-              style={styles.primary}
-              onPress={() => {
-                void shareProgress({
-                  streak: s,
-                  overall: mastery,
-                  cardsThisSession: sessionAnswered,
-                  deckLabel: meta.label,
-                })
-              }}
-            >
-              <Text style={styles.primaryText}>Share this win</Text>
-            </Pressable>
-            <Pressable
-              style={styles.secondary}
-              onPress={() => void beginSession(deckId)}
-            >
-              <Text style={styles.secondaryText}>Another {SESSION_SIZE}</Text>
-            </Pressable>
-            <Pressable style={styles.secondary} onPress={onBack}>
-              <Text style={styles.secondaryText}>Done for now</Text>
-            </Pressable>
-          </View>
-        )
-      })()}
 
       {phase === 'deckDone' && (
         <View style={styles.panel}>
@@ -414,8 +465,19 @@ export function PracticeScreen({ navigation, route }: Props) {
             {learned} of {deck.length} cards learned. Progress stays saved —
             Reset only if you want to start this deck over.
           </Text>
-          <Pressable style={styles.primary} onPress={onBack}>
-            <Text style={styles.primaryText}>Back home</Text>
+          <Pressable
+            style={styles.primary}
+            onPress={() => {
+              void shareProgress({
+                overall: mastery,
+                deckLabel: meta.label,
+              })
+            }}
+          >
+            <Text style={styles.primaryText}>Share</Text>
+          </Pressable>
+          <Pressable style={styles.secondary} onPress={onBack}>
+            <Text style={styles.secondaryText}>Back home</Text>
           </Pressable>
           <Pressable style={styles.secondary} onPress={resetDeck}>
             <Text style={styles.secondaryText}>Reset this deck</Text>
@@ -427,55 +489,58 @@ export function PracticeScreen({ navigation, route }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, paddingHorizontal: 16, paddingBottom: 24 },
+  root: { flex: 1, paddingHorizontal: space.lg, paddingBottom: 28 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    marginBottom: 14,
   },
   backText: {
-    fontFamily: 'DMSans_700Bold',
+    fontFamily: fonts.uiBold,
     color: colors.accentDeep,
     fontSize: 16,
   },
   resetText: {
-    fontFamily: 'DMSans_700Bold',
+    fontFamily: fonts.uiBold,
     color: colors.bad,
     fontSize: 15,
   },
   topTitle: {
-    fontFamily: 'Fraunces_700Bold',
+    fontFamily: fonts.display,
     fontSize: 18,
     color: colors.ink,
+    letterSpacing: -0.3,
   },
-  chipScroll: { flexGrow: 0, marginBottom: 12 },
+  chipScroll: { flexGrow: 0, marginBottom: 16 },
   chips: { gap: 8, paddingRight: 8 },
   chip: {
     paddingHorizontal: 14,
     paddingVertical: 9,
-    borderRadius: 99,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    borderWidth: 1.5,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surfaceMute,
+    borderWidth: 1,
     borderColor: colors.line,
   },
   chipText: {
-    fontFamily: 'DMSans_700Bold',
+    fontFamily: fonts.uiBold,
     fontSize: 14,
     color: colors.ink,
   },
-  chipTextOn: { color: '#0C4A6E' },
-  panel: { gap: 12, flex: 1 },
+  chipTextOn: { color: colors.onAccent },
+  panel: { flex: 1, justifyContent: 'space-between', gap: 12 },
+  studyTop: { flex: 1, gap: 12, minHeight: 0 },
   heroTitle: {
-    fontFamily: 'Fraunces_700Bold',
-    fontSize: 28,
+    fontFamily: fonts.display,
+    fontSize: 30,
     color: colors.ink,
+    letterSpacing: -0.6,
   },
   blurb: {
-    fontFamily: 'DMSans_500Medium',
+    fontFamily: fonts.ui,
     color: colors.inkMuted,
     fontSize: 16,
-    lineHeight: 23,
+    lineHeight: 24,
   },
   metaRow: {
     flexDirection: 'row',
@@ -483,124 +548,147 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
   },
   metaStrong: {
-    fontFamily: 'Fraunces_700Bold',
-    fontSize: 22,
+    fontFamily: fonts.display,
+    fontSize: 24,
     color: colors.ink,
+    letterSpacing: -0.4,
   },
   metaMuted: {
-    fontFamily: 'DMSans_700Bold',
+    fontFamily: fonts.uiBold,
     color: colors.inkMuted,
     fontSize: 13,
   },
+  cardPress: { flex: 1, minHeight: 180 },
   card: {
     flex: 1,
-    minHeight: 240,
-    borderRadius: 24,
+    minHeight: 180,
+    borderRadius: radius.xl,
     backgroundColor: colors.surface,
-    borderWidth: 2.5,
-    padding: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.95)',
+    padding: 28,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#0369A1',
-    shadowOpacity: 0.12,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 10 },
+    overflow: 'hidden',
+    ...liftHero,
+  },
+  cardAccent: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 5,
+  },
+  cardSheen: {
+    position: 'absolute',
+    top: 5,
+    left: 0,
+    right: 0,
+    height: 1.5,
+    backgroundColor: 'rgba(255,255,255,0.85)',
   },
   cardLabel: {
-    fontFamily: 'DMSans_700Bold',
-    fontSize: 12,
-    letterSpacing: 1,
+    fontFamily: fonts.uiBold,
+    fontSize: 11,
+    letterSpacing: 1.2,
     textTransform: 'uppercase',
     color: colors.inkMuted,
-    marginBottom: 10,
+    marginBottom: 12,
   },
   cardText: {
-    fontFamily: 'Fraunces_700Bold',
-    fontSize: 30,
+    fontFamily: fonts.display,
+    fontSize: 32,
     color: colors.ink,
     textAlign: 'center',
-    lineHeight: 38,
+    lineHeight: 40,
+    letterSpacing: -0.5,
   },
   hint: {
-    marginTop: 18,
-    fontFamily: 'DMSans_500Medium',
+    marginTop: 20,
+    fontFamily: fonts.ui,
     color: colors.inkMuted,
   },
   streak: {
-    marginTop: 16,
-    fontFamily: 'DMSans_700Bold',
+    marginTop: 18,
+    fontFamily: fonts.uiBold,
     color: colors.accentDeep,
     fontSize: 13,
   },
-  tip: {
-    fontFamily: 'DMSans_500Medium',
-    backgroundColor: colors.accentSoft,
-    color: colors.accentDeep,
-    padding: 12,
-    borderRadius: 12,
-    overflow: 'hidden',
-    lineHeight: 20,
+  bottomBar: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 10,
+    paddingTop: 4,
   },
-  listenBtn: {
-    borderRadius: 14,
-    paddingVertical: 12,
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    borderWidth: 1,
-    borderColor: colors.line,
+  listenHit: {
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+    minWidth: 52,
   },
-  listenText: {
-    fontFamily: 'DMSans_700Bold',
+  listenLink: {
+    fontFamily: fonts.uiBold,
     color: colors.accentDeep,
     fontSize: 15,
   },
-  actions: { flexDirection: 'row', gap: 10 },
+  listenLinkStop: {
+    color: colors.bad,
+  },
   gotIt: {
     flex: 1.45,
-    backgroundColor: colors.good,
-    borderRadius: 16,
-    paddingVertical: 17,
+    minHeight: 54,
+    backgroundColor: colors.mint,
+    borderRadius: radius.md,
+    paddingVertical: 16,
+    justifyContent: 'center',
     alignItems: 'center',
+    ...liftHero,
   },
   gotItText: {
-    fontFamily: 'DMSans_700Bold',
-    color: '#fff',
-    fontSize: 17,
+    fontFamily: fonts.uiBold,
+    color: colors.onAccent,
+    fontSize: 16,
+    textAlign: 'center',
   },
   missed: {
     flex: 1,
-    backgroundColor: colors.badSoft,
-    borderRadius: 16,
-    paddingVertical: 17,
+    minHeight: 54,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    paddingVertical: 16,
+    justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
   },
   missedText: {
-    fontFamily: 'DMSans_700Bold',
-    color: colors.bad,
-    fontSize: 16,
+    fontFamily: fonts.uiBold,
+    color: colors.inkMuted,
+    fontSize: 15,
+    textAlign: 'center',
   },
-  disabled: { opacity: 0.4 },
+  disabled: { opacity: 0.45 },
   primary: {
-    backgroundColor: colors.accentDeep,
-    borderRadius: 16,
+    backgroundColor: colors.coral,
+    borderRadius: radius.md,
     paddingVertical: 16,
     alignItems: 'center',
+    ...liftHero,
   },
   primaryText: {
-    fontFamily: 'DMSans_700Bold',
-    color: '#fff',
+    fontFamily: fonts.uiBold,
+    color: colors.onAccent,
     fontSize: 17,
   },
   secondary: {
-    borderRadius: 16,
+    borderRadius: radius.md,
     paddingVertical: 14,
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.9)',
+    backgroundColor: colors.surfaceMute,
     borderWidth: 1,
     borderColor: colors.line,
   },
   secondaryText: {
-    fontFamily: 'DMSans_700Bold',
+    fontFamily: fonts.uiBold,
     color: colors.ink,
   },
 })
