@@ -1,35 +1,43 @@
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
+import { useFonts } from 'expo-font'
+import {
+  Fraunces_700Bold,
+} from '@expo-google-fonts/fraunces'
+import {
+  DMSans_500Medium,
+  DMSans_700Bold,
+} from '@expo-google-fonts/dm-sans'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { hydrateStorage } from './src/lib/storage'
 import { HubScreen } from './src/screens/HubScreen'
-import { StudyScreen } from './src/screens/StudyScreen'
+import { PracticeScreen } from './src/screens/PracticeScreen'
 import { StoriesScreen } from './src/screens/StoriesScreen'
 import { ExamScreen } from './src/screens/ExamScreen'
-import type { TrackId } from './src/theme/tokens'
 import type { FlashTrackId } from './src/lib/tracks'
-import { colors } from './src/theme/tokens'
+import { colors, type ModeId } from './src/theme/tokens'
 
-const FLASH: FlashTrackId[] = [
-  'foundations',
-  'grammar',
-  'phrases',
-  'daily',
-  'verbs',
-  'numbers',
-  'colors',
-]
+type Route =
+  | { name: 'home' }
+  | { name: 'practice'; deck?: FlashTrackId }
+  | { name: 'stories' }
+  | { name: 'exam' }
 
 export default function App() {
   const [ready, setReady] = useState(false)
-  const [track, setTrack] = useState<TrackId | 'hub'>('hub')
+  const [route, setRoute] = useState<Route>({ name: 'home' })
+  const [fontsLoaded] = useFonts({
+    Fraunces_700Bold,
+    DMSans_500Medium,
+    DMSans_700Bold,
+  })
 
   useEffect(() => {
     void hydrateStorage().then(() => setReady(true))
   }, [])
 
-  if (!ready) {
+  if (!ready || !fontsLoaded) {
     return (
       <View style={styles.boot}>
         <ActivityIndicator size="large" color={colors.accent} />
@@ -38,22 +46,33 @@ export default function App() {
     )
   }
 
+  const openMode = (mode: ModeId) => {
+    if (mode === 'practice') setRoute({ name: 'practice' })
+    else if (mode === 'stories') setRoute({ name: 'stories' })
+    else setRoute({ name: 'exam' })
+  }
+
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      {track === 'hub' && (
-        <HubScreen onOpenTrack={(id) => setTrack(id)} />
-      )}
-      {FLASH.includes(track as FlashTrackId) && (
-        <StudyScreen
-          trackId={track as FlashTrackId}
-          onBack={() => setTrack('hub')}
+      {route.name === 'home' && (
+        <HubScreen
+          onContinue={(deckId) => setRoute({ name: 'practice', deck: deckId })}
+          onOpenMode={openMode}
         />
       )}
-      {track === 'stories' && (
-        <StoriesScreen onBack={() => setTrack('hub')} />
+      {route.name === 'practice' && (
+        <PracticeScreen
+          initialDeck={route.deck}
+          onBack={() => setRoute({ name: 'home' })}
+        />
       )}
-      {track === 'exam' && <ExamScreen onBack={() => setTrack('hub')} />}
+      {route.name === 'stories' && (
+        <StoriesScreen onBack={() => setRoute({ name: 'home' })} />
+      )}
+      {route.name === 'exam' && (
+        <ExamScreen onBack={() => setRoute({ name: 'home' })} />
+      )}
     </SafeAreaProvider>
   )
 }

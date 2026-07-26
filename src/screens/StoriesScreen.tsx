@@ -64,12 +64,11 @@ export function StoriesScreen({ onBack }: Props) {
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <Pressable onPress={onBack} style={styles.back}>
-        <Text style={styles.backText}>← All tracks</Text>
+        <Text style={styles.backText}>← Home</Text>
       </Pressable>
-      <Text style={styles.brand}>Habla</Text>
       <Text style={styles.title}>Stories</Text>
       <Text style={styles.blurb}>
-        31 short bilingual nights — same content as the website.
+        One short night at a time — read aloud, then hide English when ready.
       </Text>
       {list.map((story) => (
         <Pressable
@@ -91,27 +90,48 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 20, paddingTop: 56, paddingBottom: 40, gap: 10 },
   back: { alignSelf: 'flex-start' },
-  backText: { color: colors.accentDeep, fontWeight: '800', fontSize: 16 },
-  brand: {
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 2,
-    textTransform: 'uppercase',
-    color: colors.sky,
+  backText: {
+    fontFamily: 'DMSans_700Bold',
+    color: colors.accentDeep,
+    fontSize: 16,
   },
-  title: { fontSize: 32, fontWeight: '800', color: colors.ink },
-  subtitle: { color: colors.inkMuted, fontSize: 16, fontWeight: '600' },
-  kicker: { color: colors.inkMuted, fontWeight: '700' },
-  blurb: { color: colors.inkMuted, marginBottom: 6, lineHeight: 22 },
+  title: {
+    fontFamily: 'Fraunces_700Bold',
+    fontSize: 32,
+    color: colors.ink,
+  },
+  subtitle: {
+    fontFamily: 'DMSans_500Medium',
+    color: colors.inkMuted,
+    fontSize: 16,
+  },
+  kicker: {
+    fontFamily: 'DMSans_700Bold',
+    color: colors.inkMuted,
+  },
+  blurb: {
+    fontFamily: 'DMSans_500Medium',
+    color: colors.inkMuted,
+    marginBottom: 6,
+    lineHeight: 22,
+  },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 14,
     borderWidth: 1,
     borderColor: colors.line,
   },
-  cardTitle: { fontWeight: '800', color: colors.ink, fontSize: 16 },
-  cardBlurb: { color: colors.inkMuted, marginTop: 4 },
+  cardTitle: {
+    fontFamily: 'DMSans_700Bold',
+    color: colors.ink,
+    fontSize: 16,
+  },
+  cardBlurb: {
+    fontFamily: 'DMSans_500Medium',
+    color: colors.inkMuted,
+    marginTop: 4,
+  },
   secondary: {
     borderRadius: 12,
     padding: 12,
@@ -120,7 +140,10 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     alignItems: 'center',
   },
-  secondaryText: { fontWeight: '700', color: colors.ink },
+  secondaryText: {
+    fontFamily: 'DMSans_700Bold',
+    color: colors.ink,
+  },
   line: {
     backgroundColor: colors.surface,
     borderRadius: 14,
@@ -129,6 +152,14 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     gap: 6,
   },
-  lineEs: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  lineEn: { color: colors.inkMuted, lineHeight: 20 },
+  lineEs: {
+    fontFamily: 'Fraunces_700Bold',
+    fontSize: 18,
+    color: colors.ink,
+  },
+  lineEn: {
+    fontFamily: 'DMSans_500Medium',
+    color: colors.inkMuted,
+    lineHeight: 20,
+  },
 })

@@ -87,15 +87,14 @@ export function ExamScreen({ onBack }: Props) {
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <Pressable onPress={onBack} style={styles.back}>
-        <Text style={styles.backText}>← All tracks</Text>
+        <Text style={styles.backText}>← Home</Text>
       </Pressable>
-      <Text style={styles.brand}>Habla</Text>
       <Text style={styles.title}>Exam</Text>
 
       {phase === 'start' && (
         <View style={styles.panel}>
           <Text style={styles.blurb}>
-            Fill blanks and type answers. Best for {sectionLabel}: {best}%
+            Type answers without peeking. Best for {sectionLabel}: {best}%
           </Text>
           <View style={styles.chips}>
             {EXAM_SECTIONS.map((s) => (
@@ -183,17 +182,23 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 20, paddingTop: 56, paddingBottom: 40 },
   back: { alignSelf: 'flex-start', marginBottom: 8 },
-  backText: { color: colors.accentDeep, fontWeight: '800', fontSize: 16 },
-  brand: {
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 2,
-    textTransform: 'uppercase',
-    color: '#C2410C',
+  backText: {
+    fontFamily: 'DMSans_700Bold',
+    color: colors.accentDeep,
+    fontSize: 16,
   },
-  title: { fontSize: 32, fontWeight: '800', color: colors.ink, marginBottom: 8 },
+  title: {
+    fontFamily: 'Fraunces_700Bold',
+    fontSize: 32,
+    color: colors.ink,
+    marginBottom: 8,
+  },
   panel: { gap: 12 },
-  blurb: { color: colors.inkMuted, lineHeight: 22 },
+  blurb: {
+    fontFamily: 'DMSans_500Medium',
+    color: colors.inkMuted,
+    lineHeight: 22,
+  },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     paddingHorizontal: 12,
@@ -204,7 +209,10 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
   },
   chipOn: { backgroundColor: '#FFEDD5', borderColor: '#FB923C' },
-  chipText: { fontWeight: '700', color: colors.inkMuted },
+  chipText: {
+    fontFamily: 'DMSans_700Bold',
+    color: colors.inkMuted,
+  },
   chipTextOn: { color: '#9A3412' },
   primary: {
     backgroundColor: colors.good,
@@ -212,16 +220,27 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     alignItems: 'center',
   },
-  primaryText: { color: '#fff', fontWeight: '800', fontSize: 17 },
-  meta: { fontWeight: '700', color: colors.inkMuted },
+  primaryText: {
+    fontFamily: 'DMSans_700Bold',
+    color: '#fff',
+    fontSize: 17,
+  },
+  meta: {
+    fontFamily: 'DMSans_700Bold',
+    color: colors.inkMuted,
+  },
   instruction: {
     textTransform: 'uppercase',
     letterSpacing: 1,
     fontSize: 12,
-    fontWeight: '800',
-    color: '#C2410C',
+    fontFamily: 'DMSans_700Bold',
+    color: colors.coral,
   },
-  prompt: { fontSize: 24, fontWeight: '800', color: colors.ink },
+  prompt: {
+    fontFamily: 'Fraunces_700Bold',
+    fontSize: 24,
+    color: colors.ink,
+  },
   cloze: {
     backgroundColor: colors.surface,
     padding: 14,
@@ -229,7 +248,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
     fontSize: 18,
-    fontWeight: '700',
+    fontFamily: 'DMSans_700Bold',
   },
   input: {
     backgroundColor: colors.surface,
@@ -239,10 +258,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 14,
     fontSize: 18,
+    fontFamily: 'DMSans_500Medium',
     color: colors.ink,
   },
   inputOk: { borderColor: colors.good, backgroundColor: colors.goodSoft },
   inputBad: { borderColor: colors.bad, backgroundColor: colors.badSoft },
-  feedback: { fontWeight: '800', color: colors.ink },
-  doneTitle: { fontSize: 36, fontWeight: '800', color: colors.ink },
+  feedback: {
+    fontFamily: 'DMSans_700Bold',
+    color: colors.ink,
+  },
+  doneTitle: {
+    fontFamily: 'Fraunces_700Bold',
+    fontSize: 36,
+    color: colors.ink,
+  },
 })
