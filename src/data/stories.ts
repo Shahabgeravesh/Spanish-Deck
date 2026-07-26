@@ -1,5 +1,29 @@
 import type { PronounKey, Tense } from './verbs'
-import type { StoryScene } from '../components/StoryVisual'
+
+/** Atmosphere key for optional illustrations (web + mobile). */
+export type StoryScene =
+  | 'home'
+  | 'cafe'
+  | 'shop'
+  | 'market'
+  | 'hotel'
+  | 'train'
+  | 'doctor'
+  | 'restaurant'
+  | 'city'
+  | 'evening'
+  | 'phone'
+  | 'museum'
+  | 'party'
+  | 'beach'
+  | 'rain'
+  | 'packing'
+  | 'plaza'
+  | 'morning'
+  | 'kitchen'
+  | 'park'
+  | 'letters'
+  | 'stars'
 
 export type StoryLine = {
   es: string
