@@ -15,6 +15,8 @@ import type { TrackId } from '../theme/tokens'
 export type StudyCard = DeckCard & {
   tip?: string
   speak?: string
+  exampleEs?: string
+  exampleEn?: string
 }
 
 export type FlashTrackId = Exclude<TrackId, 'stories' | 'exam'>
@@ -25,13 +27,25 @@ type TrackDef = {
   deck: StudyCard[]
 }
 
-function asStudy(cards: { id: number; front: string; back: string; tip?: string; speak?: string }[]): StudyCard[] {
+function asStudy(
+  cards: {
+    id: number
+    front: string
+    back: string
+    tip?: string
+    speak?: string
+    exampleEs?: string
+    exampleEn?: string
+  }[],
+): StudyCard[] {
   return cards.map((c) => ({
     id: c.id,
     front: c.front,
     back: c.back,
     tip: c.tip,
     speak: c.speak,
+    exampleEs: c.exampleEs,
+    exampleEn: c.exampleEn,
   }))
 }
 

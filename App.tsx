@@ -2,31 +2,31 @@ import { useEffect, useState } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import { useFonts } from 'expo-font'
-import {
-  Fraunces_700Bold,
-} from '@expo-google-fonts/fraunces'
+import { Fraunces_700Bold } from '@expo-google-fonts/fraunces'
 import {
   DMSans_500Medium,
   DMSans_700Bold,
 } from '@expo-google-fonts/dm-sans'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { NavigationContainer } from '@react-navigation/native'
+import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { hydrateStorage } from './src/lib/storage'
+import { hydrateStorage, flushStorage } from './src/lib/storage'
+import { loadOnboard } from './src/lib/onboard'
+import { WelcomeScreen } from './src/screens/WelcomeScreen'
 import { HubScreen } from './src/screens/HubScreen'
 import { PracticeScreen } from './src/screens/PracticeScreen'
 import { StoriesScreen } from './src/screens/StoriesScreen'
+import { StoryDetailScreen } from './src/screens/StoryDetailScreen'
 import { ExamScreen } from './src/screens/ExamScreen'
-import type { FlashTrackId } from './src/lib/tracks'
-import { colors, type ModeId } from './src/theme/tokens'
+import { colors } from './src/theme/tokens'
+import type { RootStackParamList } from './src/navigation/types'
 
-type Route =
-  | { name: 'home' }
-  | { name: 'practice'; deck?: FlashTrackId }
-  | { name: 'stories' }
-  | { name: 'exam' }
+const Stack = createNativeStackNavigator<RootStackParamList>()
 
 export default function App() {
   const [ready, setReady] = useState(false)
-  const [route, setRoute] = useState<Route>({ name: 'home' })
+  const [seenWelcome, setSeenWelcome] = useState(false)
   const [fontsLoaded] = useFonts({
     Fraunces_700Bold,
     DMSans_500Medium,
@@ -34,7 +34,13 @@ export default function App() {
   })
 
   useEffect(() => {
-    void hydrateStorage().then(() => setReady(true))
+    void hydrateStorage().then(() => {
+      setSeenWelcome(loadOnboard().seenWelcome)
+      setReady(true)
+    })
+    return () => {
+      void flushStorage()
+    }
   }, [])
 
   if (!ready || !fontsLoaded) {
@@ -46,38 +52,40 @@ export default function App() {
     )
   }
 
-  const openMode = (mode: ModeId) => {
-    if (mode === 'practice') setRoute({ name: 'practice' })
-    else if (mode === 'stories') setRoute({ name: 'stories' })
-    else setRoute({ name: 'exam' })
-  }
-
   return (
-    <SafeAreaProvider>
-      <StatusBar style="dark" />
-      {route.name === 'home' && (
-        <HubScreen
-          onContinue={(deckId) => setRoute({ name: 'practice', deck: deckId })}
-          onOpenMode={openMode}
-        />
-      )}
-      {route.name === 'practice' && (
-        <PracticeScreen
-          initialDeck={route.deck}
-          onBack={() => setRoute({ name: 'home' })}
-        />
-      )}
-      {route.name === 'stories' && (
-        <StoriesScreen onBack={() => setRoute({ name: 'home' })} />
-      )}
-      {route.name === 'exam' && (
-        <ExamScreen onBack={() => setRoute({ name: 'home' })} />
-      )}
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={styles.flex}>
+      <SafeAreaProvider>
+        <StatusBar style="dark" />
+        <NavigationContainer>
+          <Stack.Navigator
+            initialRouteName={seenWelcome ? 'Home' : 'Welcome'}
+            screenOptions={{
+              headerShown: false,
+              animation: 'slide_from_right',
+              gestureEnabled: true,
+              fullScreenGestureEnabled: true,
+              gestureDirection: 'horizontal',
+            }}
+          >
+            <Stack.Screen
+              name="Welcome"
+              component={WelcomeScreen}
+              options={{ gestureEnabled: false }}
+            />
+            <Stack.Screen name="Home" component={HubScreen} />
+            <Stack.Screen name="Practice" component={PracticeScreen} />
+            <Stack.Screen name="Stories" component={StoriesScreen} />
+            <Stack.Screen name="Story" component={StoryDetailScreen} />
+            <Stack.Screen name="Exam" component={ExamScreen} />
+          </Stack.Navigator>
+        </NavigationContainer>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   )
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   boot: {
     flex: 1,
     alignItems: 'center',

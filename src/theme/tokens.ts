@@ -23,7 +23,7 @@ export const SESSION_SIZE = 12
 export const modes = {
   practice: {
     label: 'Practice',
-    blurb: 'Flashcards in short sessions',
+    blurb: '12-card bursts that stick',
     tint: '#38BDF8',
   },
   stories: {
@@ -33,7 +33,7 @@ export const modes = {
   },
   exam: {
     label: 'Exam',
-    blurb: 'Check yourself without peeking',
+    blurb: 'Prove it without peeking',
     tint: '#FB923C',
   },
 } as const

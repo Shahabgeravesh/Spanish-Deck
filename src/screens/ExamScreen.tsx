@@ -20,12 +20,15 @@ import {
   saveExamProgress,
   sectionBestPercent,
 } from '../lib/examProgress'
+import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import { colors } from '../theme/tokens'
+import type { RootStackParamList } from '../navigation/types'
 
 type Phase = 'start' | 'exam' | 'result'
-type Props = { onBack: () => void }
+type Props = NativeStackScreenProps<RootStackParamList, 'Exam'>
 
-export function ExamScreen({ onBack }: Props) {
+export function ExamScreen({ navigation }: Props) {
+  const onBack = () => navigation.goBack()
   const [phase, setPhase] = useState<Phase>('start')
   const [section, setSection] = useState<ExamSectionId>('foundations')
   const [progress, setProgress] = useState(loadExamProgress)

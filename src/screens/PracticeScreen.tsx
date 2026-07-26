@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   View,
 } from 'react-native'
 import { LinearGradient } from 'expo-linear-gradient'
 import * as Haptics from 'expo-haptics'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useFocusEffect } from '@react-navigation/native'
+import type { NativeStackScreenProps } from '@react-navigation/native-stack'
+import type { RootStackParamList } from '../navigation/types'
 import {
   STREAK_TO_LEARNED,
   clearProgress,
@@ -26,19 +29,28 @@ import {
 } from '../lib/progress'
 import { getTrackReverse, saveSession } from '../lib/session'
 import { speakSpanish, stopSpeaking } from '../lib/speak'
+import { flushStorage, pullKey } from '../lib/storage'
+import { recordCardReviewed, loadStreak, DAILY_GOAL } from '../lib/streak'
+import { shareProgress } from '../lib/share'
 import { FLASH_TRACKS, getFlashDeck, type FlashTrackId } from '../lib/tracks'
 import { colors, decks, SESSION_SIZE, type DeckId } from '../theme/tokens'
+import { DirectionToggle } from '../components/DirectionToggle'
+import { CardExplain } from '../components/CardExplain'
 
 type Phase = 'pick' | 'study' | 'sessionDone' | 'deckDone'
 
-type Props = {
-  initialDeck?: FlashTrackId
-  onBack: () => void
-}
+type Props = NativeStackScreenProps<RootStackParamList, 'Practice'>
 
 const DECK_ORDER = Object.keys(decks) as DeckId[]
 
-export function PracticeScreen({ initialDeck, onBack }: Props) {
+function readDeckProgress(id: FlashTrackId): PersistedProgress {
+  const d = getFlashDeck(id)
+  const key = FLASH_TRACKS[id].storageKey
+  return loadProgress(d, key) ?? createFreshState(d, true)
+}
+
+export function PracticeScreen({ navigation, route }: Props) {
+  const initialDeck = route.params?.deck
   const insets = useSafeAreaInsets()
   const [deckId, setDeckId] = useState<FlashTrackId>(
     initialDeck ?? 'foundations',
@@ -56,11 +68,9 @@ export function PracticeScreen({ initialDeck, onBack }: Props) {
   const deck = useMemo(() => getFlashDeck(deckId), [deckId])
   const meta = decks[deckId]
 
-  const [progress, setProgress] = useState<PersistedProgress>(() => {
-    const d = getFlashDeck(initialDeck ?? 'foundations')
-    const key = FLASH_TRACKS[initialDeck ?? 'foundations'].storageKey
-    return loadProgress(d, key) ?? createFreshState(d, true)
-  })
+  const [progress, setProgress] = useState<PersistedProgress>(() =>
+    readDeckProgress(initialDeck ?? 'foundations'),
+  )
 
   const mastery = deckMasteryPercent(deck, progress.byId)
   const learned = learnedCount(deck, progress.byId)
@@ -74,60 +84,86 @@ export function PracticeScreen({ initialDeck, onBack }: Props) {
     (next: PersistedProgress) => {
       setProgress(next)
       saveProgress(next, def.storageKey, deck)
+      void flushStorage()
     },
     [deck, def.storageKey],
   )
 
   const beginSession = useCallback(
-    (id: FlashTrackId, existing?: PersistedProgress) => {
+    async (id: FlashTrackId, existing?: PersistedProgress) => {
       const nextDeck = getFlashDeck(id)
       const key = FLASH_TRACKS[id].storageKey
-      const base =
-        existing ??
-        loadProgress(nextDeck, key) ??
-        createFreshState(nextDeck, true)
+      // Re-read disk so we never overwrite real history with a blank deck.
+      await pullKey(key)
+      const loaded = loadProgress(nextDeck, key)
+      const base = existing ?? loaded ?? createFreshState(nextDeck, true)
       const left = learningCount(nextDeck, base.byId)
+
+      setDeckId(id)
+      saveSession({ lastTrack: id })
+
       if (left === 0) {
         setProgress(base)
+        if (loaded || existing) saveProgress(base, key, nextDeck)
         setPhase('deckDone')
         setFlipped(false)
+        void flushStorage()
         return
       }
+
       const { queue, index } = resumeStudyQueue(base, nextDeck, true)
       const next = { ...base, queue, index }
       setProgress(next)
       saveProgress(next, key, nextDeck)
-      saveSession({ lastTrack: id })
       setSessionLeft(Math.min(SESSION_SIZE, left))
       setSessionAnswered(0)
       setFlipped(false)
       setPhase('study')
+      void flushStorage()
     },
     [],
   )
 
   useEffect(() => {
-    if (initialDeck) beginSession(initialDeck)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    if (initialDeck) void beginSession(initialDeck)
+  }, [beginSession, initialDeck])
+
+  useFocusEffect(
+    useCallback(() => {
+      void pullKey(FLASH_TRACKS[deckId].storageKey).then(() => {
+        const latest = readDeckProgress(deckId)
+        setProgress((prev) => (phase === 'study' ? prev : latest))
+      })
+      return () => {
+        void flushStorage()
+      }
+    }, [deckId, phase]),
+  )
+
+  const onBack = () => {
+    saveProgress(progress, def.storageKey, deck)
+    saveSession({ lastTrack: deckId })
+    void flushStorage().finally(() => navigation.goBack())
+  }
 
   const selectDeck = (id: FlashTrackId) => {
     stopSpeaking()
-    setDeckId(id)
+    saveProgress(progress, def.storageKey, deck)
+    void flushStorage()
     setReverse(getTrackReverse(id))
-    beginSession(id)
+    void beginSession(id)
   }
 
   const flip = () => {
     if (!current) return
-    const next = !flipped
-    setFlipped(next)
-    if (next) {
-      const spanish = reverse ? current.front : current.back
-      speakSpanish(current.speak ?? spanish)
-    } else {
-      stopSpeaking()
-    }
+    setFlipped(!flipped)
+    if (flipped) stopSpeaking()
+  }
+
+  const listen = () => {
+    if (!current) return
+    const spanish = reverse ? current.front : current.back
+    speakSpanish(current.speak ?? spanish)
   }
 
   const finishCard = (next: PersistedProgress) => {
@@ -135,6 +171,7 @@ export function PracticeScreen({ initialDeck, onBack }: Props) {
     const remaining = sessionLeft - 1
     setSessionAnswered(answered)
     setSessionLeft(remaining)
+    recordCardReviewed(1)
     persist(next)
     setFlipped(false)
     setBusy(false)
@@ -165,10 +202,25 @@ export function PracticeScreen({ initialDeck, onBack }: Props) {
   }
 
   const resetDeck = () => {
-    clearProgress(def.storageKey)
-    const fresh = createFreshState(deck, true)
-    persist(fresh)
-    beginSession(deckId, fresh)
+    Alert.alert(
+      'Reset this deck?',
+      `Clears all progress for ${meta.label}. This cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reset',
+          style: 'destructive',
+          onPress: () => {
+            clearProgress(def.storageKey)
+            const fresh = createFreshState(deck, true)
+            setProgress(fresh)
+            saveProgress(fresh, def.storageKey, deck)
+            void flushStorage()
+            void beginSession(deckId, fresh)
+          },
+        },
+      ],
+    )
   }
 
   const prompt = current
@@ -196,7 +248,9 @@ export function PracticeScreen({ initialDeck, onBack }: Props) {
           <Text style={styles.backText}>← Home</Text>
         </Pressable>
         <Text style={styles.topTitle}>Practice</Text>
-        <View style={{ width: 56 }} />
+        <Pressable onPress={resetDeck} hitSlop={12}>
+          <Text style={styles.resetText}>Reset</Text>
+        </Pressable>
       </View>
 
       <ScrollView
@@ -229,12 +283,12 @@ export function PracticeScreen({ initialDeck, onBack }: Props) {
         <View style={styles.panel}>
           <Text style={styles.heroTitle}>Pick a deck</Text>
           <Text style={styles.blurb}>
-            Short sessions of {SESSION_SIZE} cards. Switch decks anytime with the
-            chips above.
+            Short sessions of {SESSION_SIZE} cards. Your progress is saved until
+            you hit Reset.
           </Text>
           <Pressable
             style={styles.primary}
-            onPress={() => beginSession(deckId)}
+            onPress={() => void beginSession(deckId)}
           >
             <Text style={styles.primaryText}>Start {meta.label}</Text>
           </Pressable>
@@ -250,17 +304,14 @@ export function PracticeScreen({ initialDeck, onBack }: Props) {
             </Text>
           </View>
 
-          <View style={styles.optionRow}>
-            <Text style={styles.optionLabel}>Spanish → English</Text>
-            <Switch
-              value={reverse}
-              onValueChange={(on) => {
-                setReverse(on)
-                saveSession({ reverseByTrack: { [deckId]: on } })
-                setFlipped(false)
-              }}
-            />
-          </View>
+          <DirectionToggle
+            reverse={reverse}
+            onChange={(on) => {
+              setReverse(on)
+              saveSession({ reverseByTrack: { [deckId]: on } })
+              setFlipped(false)
+            }}
+          />
 
           <Pressable
             style={[styles.card, { borderColor: meta.tint }]}
@@ -285,9 +336,20 @@ export function PracticeScreen({ initialDeck, onBack }: Props) {
             )}
           </Pressable>
 
-          {flipped && current.tip ? (
-            <Text style={styles.tip}>{current.tip}</Text>
+          {flipped && current ? (
+            <CardExplain
+              visible
+              tip={current.tip}
+              front={current.front}
+              back={current.back}
+              exampleEs={current.exampleEs}
+              exampleEn={current.exampleEn}
+            />
           ) : null}
+
+          <Pressable style={styles.listenBtn} onPress={listen}>
+            <Text style={styles.listenText}>Listen</Text>
+          </Pressable>
 
           <View style={styles.actions}>
             <Pressable
@@ -310,37 +372,53 @@ export function PracticeScreen({ initialDeck, onBack }: Props) {
         </View>
       )}
 
-      {phase === 'sessionDone' && (
-        <View style={styles.panel}>
-          <Text style={styles.heroTitle}>Nice burst</Text>
-          <Text style={styles.blurb}>
-            You reviewed {sessionAnswered} cards in {meta.label}.{' '}
-            {learningLeft} still learning · {mastery}% mastered.
-          </Text>
-          <Pressable
-            style={styles.primary}
-            onPress={() => beginSession(deckId)}
-          >
-            <Text style={styles.primaryText}>Another {SESSION_SIZE}</Text>
-          </Pressable>
-          <Pressable style={styles.secondary} onPress={onBack}>
-            <Text style={styles.secondaryText}>Done for now</Text>
-          </Pressable>
-        </View>
-      )}
+      {phase === 'sessionDone' && (() => {
+        const s = loadStreak()
+        return (
+          <View style={styles.panel}>
+            <Text style={styles.heroTitle}>Session locked in</Text>
+            <Text style={styles.blurb}>
+              {sessionAnswered} cards in {meta.label}. Streak {s.streak} · today{' '}
+              {s.cardsToday}/{DAILY_GOAL}. Progress is saved.
+            </Text>
+            <Pressable
+              style={styles.primary}
+              onPress={() => {
+                void shareProgress({
+                  streak: s,
+                  overall: mastery,
+                  cardsThisSession: sessionAnswered,
+                  deckLabel: meta.label,
+                })
+              }}
+            >
+              <Text style={styles.primaryText}>Share this win</Text>
+            </Pressable>
+            <Pressable
+              style={styles.secondary}
+              onPress={() => void beginSession(deckId)}
+            >
+              <Text style={styles.secondaryText}>Another {SESSION_SIZE}</Text>
+            </Pressable>
+            <Pressable style={styles.secondary} onPress={onBack}>
+              <Text style={styles.secondaryText}>Done for now</Text>
+            </Pressable>
+          </View>
+        )
+      })()}
 
       {phase === 'deckDone' && (
         <View style={styles.panel}>
           <Text style={styles.heroTitle}>{meta.label} cleared</Text>
           <Text style={styles.blurb}>
-            {learned} of {deck.length} cards learned. Pick another deck or reset
-            to review again.
+            {learned} of {deck.length} cards learned. Progress stays saved —
+            Reset only if you want to start this deck over.
           </Text>
           <Pressable style={styles.primary} onPress={onBack}>
             <Text style={styles.primaryText}>Back home</Text>
           </Pressable>
           <Pressable style={styles.secondary} onPress={resetDeck}>
-            <Text style={styles.secondaryText}>Reset & review</Text>
+            <Text style={styles.secondaryText}>Reset this deck</Text>
           </Pressable>
         </View>
       )}
@@ -360,6 +438,11 @@ const styles = StyleSheet.create({
     fontFamily: 'DMSans_700Bold',
     color: colors.accentDeep,
     fontSize: 16,
+  },
+  resetText: {
+    fontFamily: 'DMSans_700Bold',
+    color: colors.bad,
+    fontSize: 15,
   },
   topTitle: {
     fontFamily: 'Fraunces_700Bold',
@@ -409,22 +492,6 @@ const styles = StyleSheet.create({
     color: colors.inkMuted,
     fontSize: 13,
   },
-  optionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: 'rgba(255,255,255,0.85)',
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  optionLabel: {
-    fontFamily: 'DMSans_700Bold',
-    color: colors.ink,
-    fontSize: 14,
-  },
   card: {
     flex: 1,
     minHeight: 240,
@@ -473,6 +540,19 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
     lineHeight: 20,
+  },
+  listenBtn: {
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  listenText: {
+    fontFamily: 'DMSans_700Bold',
+    color: colors.accentDeep,
+    fontSize: 15,
   },
   actions: { flexDirection: 'row', gap: 10 },
   gotIt: {

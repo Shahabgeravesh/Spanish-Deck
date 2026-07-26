@@ -1,87 +1,59 @@
-import { useMemo, useState } from 'react'
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
-import { stories, type Story } from '../data/stories'
-import { speakSpanish } from '../lib/speak'
+import { useCallback, useMemo, useState } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useFocusEffect } from '@react-navigation/native'
+import type { NativeStackScreenProps } from '@react-navigation/native-stack'
+import { stories } from '../data/stories'
+import { loadStoryProgress } from '../lib/storyProgress'
 import { colors } from '../theme/tokens'
+import type { RootStackParamList } from '../navigation/types'
 
-type Props = { onBack: () => void }
+type Props = NativeStackScreenProps<RootStackParamList, 'Stories'>
 
-export function StoriesScreen({ onBack }: Props) {
-  const [active, setActive] = useState<Story | null>(null)
-  const [hideEnglish, setHideEnglish] = useState(false)
+export function StoriesScreen({ navigation }: Props) {
+  const [doneIds, setDoneIds] = useState(
+    () => new Set(loadStoryProgress().understoodIds),
+  )
+
+  useFocusEffect(
+    useCallback(() => {
+      setDoneIds(new Set(loadStoryProgress().understoodIds))
+    }, []),
+  )
 
   const list = useMemo(
     () => [...stories].sort((a, b) => a.night - b.night),
     [],
   )
-
-  if (active) {
-    return (
-      <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-        <Pressable onPress={() => setActive(null)} style={styles.back}>
-          <Text style={styles.backText}>← Stories</Text>
-        </Pressable>
-        <Text style={styles.kicker}>
-          Night {active.night} · ~{active.minutes} min
-        </Text>
-        <Text style={styles.title}>{active.title}</Text>
-        <Text style={styles.subtitle}>{active.titleEn}</Text>
-        <Text style={styles.blurb}>{active.blurb}</Text>
-        <Pressable
-          style={styles.secondary}
-          onPress={() => setHideEnglish((v) => !v)}
-        >
-          <Text style={styles.secondaryText}>
-            {hideEnglish ? 'Show English' : 'Hide English'}
-          </Text>
-        </Pressable>
-        <Pressable
-          style={styles.secondary}
-          onPress={() =>
-            speakSpanish(active.lines.map((l) => l.es).join('. '))
-          }
-        >
-          <Text style={styles.secondaryText}>Listen to story</Text>
-        </Pressable>
-        {active.lines.map((line, i) => (
-          <View key={i} style={styles.line}>
-            <Text style={styles.lineEs}>{line.es}</Text>
-            {!hideEnglish && (
-              <Text style={styles.lineEn}>{line.en}</Text>
-            )}
-          </View>
-        ))}
-      </ScrollView>
-    )
-  }
+  const doneCount = list.filter((s) => doneIds.has(s.id)).length
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <Pressable onPress={onBack} style={styles.back}>
+      <Pressable onPress={() => navigation.goBack()} style={styles.back}>
         <Text style={styles.backText}>← Home</Text>
       </Pressable>
       <Text style={styles.title}>Stories</Text>
       <Text style={styles.blurb}>
-        One short night at a time — read aloud, then hide English when ready.
+        One short night at a time — read aloud, then mark Got it. {doneCount}/
+        {list.length} done.
       </Text>
-      {list.map((story) => (
-        <Pressable
-          key={story.id}
-          style={styles.card}
-          onPress={() => setActive(story)}
-        >
-          <Text style={styles.cardTitle}>
-            Night {story.night} · {story.title}
-          </Text>
-          <Text style={styles.cardBlurb}>{story.titleEn}</Text>
-        </Pressable>
-      ))}
+      {list.map((story) => {
+        const done = doneIds.has(story.id)
+        return (
+          <Pressable
+            key={story.id}
+            style={[styles.card, done && styles.cardDone]}
+            onPress={() => navigation.navigate('Story', { storyId: story.id })}
+          >
+            <View style={styles.cardTop}>
+              <Text style={styles.cardTitle}>
+                Night {story.night} · {story.title}
+              </Text>
+              {done ? <Text style={styles.doneTag}>Done</Text> : null}
+            </View>
+            <Text style={styles.cardBlurb}>{story.titleEn}</Text>
+          </Pressable>
+        )
+      })}
     </ScrollView>
   )
 }
@@ -100,15 +72,6 @@ const styles = StyleSheet.create({
     fontSize: 32,
     color: colors.ink,
   },
-  subtitle: {
-    fontFamily: 'DMSans_500Medium',
-    color: colors.inkMuted,
-    fontSize: 16,
-  },
-  kicker: {
-    fontFamily: 'DMSans_700Bold',
-    color: colors.inkMuted,
-  },
   blurb: {
     fontFamily: 'DMSans_500Medium',
     color: colors.inkMuted,
@@ -122,44 +85,32 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
+  cardDone: {
+    borderColor: colors.good,
+    backgroundColor: colors.goodSoft,
+  },
+  cardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   cardTitle: {
+    flex: 1,
     fontFamily: 'DMSans_700Bold',
     color: colors.ink,
     fontSize: 16,
+  },
+  doneTag: {
+    fontFamily: 'DMSans_700Bold',
+    fontSize: 11,
+    color: colors.good,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   cardBlurb: {
     fontFamily: 'DMSans_500Medium',
     color: colors.inkMuted,
     marginTop: 4,
-  },
-  secondary: {
-    borderRadius: 12,
-    padding: 12,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: 'center',
-  },
-  secondaryText: {
-    fontFamily: 'DMSans_700Bold',
-    color: colors.ink,
-  },
-  line: {
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.line,
-    gap: 6,
-  },
-  lineEs: {
-    fontFamily: 'Fraunces_700Bold',
-    fontSize: 18,
-    color: colors.ink,
-  },
-  lineEn: {
-    fontFamily: 'DMSans_500Medium',
-    color: colors.inkMuted,
-    lineHeight: 20,
   },
 })
