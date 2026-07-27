@@ -63,15 +63,30 @@ export function PracticeScreen({ navigation, route }: Props) {
     initialDeck ?? 'foundations',
   )
   const [phase, setPhase] = useState<Phase>(initialDeck ? 'study' : 'pick')
-  const [reverse, setReverse] = useState(() =>
-    getTrackReverse(initialDeck ?? 'foundations'),
+  const [reverse, setReverse] = useState(
+    () => route.params?.reverse ?? getTrackReverse(initialDeck ?? 'foundations'),
   )
-  const [flipped, setFlipped] = useState(false)
+  const [flipped, setFlipped] = useState(() => Boolean(route.params?.reveal))
   const [busy, setBusy] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const [verdict, setVerdict] = useState<Verdict>(null)
-  const flipAnim = useRef(new Animated.Value(0)).current
+  const flipAnim = useRef(
+    new Animated.Value(route.params?.reveal ? 1 : 0),
+  ).current
   const pendingFinish = useRef<PersistedProgress | null>(null)
+
+  useEffect(() => {
+    if (route.params?.reverse != null) {
+      setReverse(route.params.reverse)
+    }
+  }, [route.params?.reverse])
+
+  useEffect(() => {
+    if (route.params?.reveal) {
+      setFlipped(true)
+      flipAnim.setValue(1)
+    }
+  }, [route.params?.reveal, flipAnim])
 
   const def = FLASH_TRACKS[deckId]
   const deck = useMemo(() => getFlashDeck(deckId), [deckId])

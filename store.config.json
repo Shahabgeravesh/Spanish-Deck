@@ -1,0 +1,60 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "copyright": "2026 Shahab Geravesh",
+    "categories": ["EDUCATION", "REFERENCE"],
+    "advisory": {
+      "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+      "contests": "NONE",
+      "gambling": false,
+      "gamblingSimulated": "NONE",
+      "horrorOrFearThemes": "NONE",
+      "matureOrSuggestiveThemes": "NONE",
+      "medicalOrTreatmentInformation": "NONE",
+      "profanityOrCrudeHumor": "NONE",
+      "sexualContentGraphicAndNudity": "NONE",
+      "sexualContentOrNudity": "NONE",
+      "unrestrictedWebAccess": false,
+      "violenceCartoonOrFantasy": "NONE",
+      "violenceRealistic": "NONE",
+      "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+      "lootBox": false,
+      "ageRatingOverride": "NONE",
+      "koreaAgeRatingOverride": "NONE",
+      "kidsAgeBand": null,
+      "seventeenPlus": false
+    },
+    "info": {
+      "en-US": {
+        "title": "Spanish Deck",
+        "subtitle": "Adult Spanish practice",
+        "description": "Spanish Deck is a calm, focused Spanish practice app for adults.\n\nStudy full flashcard decks — Basics, Grammar, Requests, Daily life, Verbs, Numbers, and Colors — with Learn and Recall modes, examples after you reveal a card, and Listen for pronunciation.\n\nRead 31 short nightly stories with all six pronouns, then mark what you understand. Prove it in Exam mode by typing answers without peeking.\n\nYour streak, mastery, and progress stay on this device. No account required. No ads. No gamified noise.\n\nFeatures\n• Premium, distraction-light design for grown-up study\n• Continuous practice across full decks\n• Stories you can listen to and stop anytime\n• On-device progress — Reset only when you choose\n• Spanish text-to-speech using your device’s voice\n\nBuilt for learners who want something that feels clear, serious, and easy to return to every day.",
+        "keywords": [
+          "spanish",
+          "flashcards",
+          "learn spanish",
+          "vocabulary",
+          "grammar",
+          "stories",
+          "exam",
+          "language",
+          "espanol",
+          "adult"
+        ],
+        "marketingUrl": "https://shahabgeravesh.github.io/Spanish-Flashcard/",
+        "supportUrl": "https://shahabgeravesh.github.io/Spanish-Flashcard/",
+        "privacyPolicyUrl": "https://shahabgeravesh.github.io/Spanish-Flashcard/privacy.html",
+        "promoText": "A quieter Spanish practice app for adults — flashcards, stories, and honest exams. Progress stays on your device.",
+        "releaseNotes": "First App Store release of Spanish Deck: flashcards, 31 stories, exams, Listen/Stop, and on-device progress."
+      }
+    },
+    "review": {
+      "firstName": "Shahab",
+      "lastName": "Geravesh",
+      "email": "shahabgeravesh@gmail.com",
+      "phone": "+16692540922",
+      "demoRequired": false,
+      "notes": "No login required. Open the app, tap Start learning (or go to Home), then Practice → pick any deck → Start → tap a card to reveal → Got it / Missed. Stories and Exam are available from Home. Speech uses on-device TTS. Progress is local only."
+    }
+  }
+}

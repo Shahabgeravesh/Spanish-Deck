@@ -19,13 +19,17 @@
       "infoPlist": {
         "CFBundleDisplayName": "Spanish Deck",
         "ITSAppUsesNonExemptEncryption": false
+      },
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": []
       }
     },
+    "privacy": "https://shahabgeravesh.github.io/Spanish-Flashcard/privacy.html",
     "android": {
       "package": "com.habla.spanish",
       "versionCode": 1,
       "adaptiveIcon": {
-          "backgroundColor": "#FFE8D6",
+        "backgroundColor": "#FFE8D6",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -34,6 +38,12 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "cc9a8ee7-9377-484a-a317-00b13ff659cb"
+      }
+    },
+    "owner": "shahabgeravesh"
   }
 }

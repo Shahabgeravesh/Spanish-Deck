@@ -24,6 +24,30 @@ import type { RootStackParamList } from './src/navigation/types'
 
 const Stack = createNativeStackNavigator<RootStackParamList>()
 
+const linking = {
+  prefixes: ['habla://', 'exp://127.0.0.1:8081/--/', 'exp://localhost:8081/--/'],
+  config: {
+    screens: {
+      Welcome: 'welcome',
+      Home: 'home',
+      Practice: {
+        path: 'practice/:deck?',
+        parse: {
+          reverse: (value: string) => value === '1' || value === 'true',
+          reveal: (value: string) => value === '1' || value === 'true',
+        },
+        stringify: {
+          reverse: (value: boolean) => (value ? '1' : '0'),
+          reveal: (value: boolean) => (value ? '1' : '0'),
+        },
+      },
+      Stories: 'stories',
+      Story: 'story/:storyId',
+      Exam: 'exam',
+    },
+  },
+}
+
 export default function App() {
   const [ready, setReady] = useState(false)
   const [seenWelcome, setSeenWelcome] = useState(false)
@@ -56,7 +80,7 @@ export default function App() {
     <GestureHandlerRootView style={styles.flex}>
       <SafeAreaProvider>
         <StatusBar style="dark" />
-        <NavigationContainer>
+        <NavigationContainer linking={linking}>
           <Stack.Navigator
             initialRouteName={seenWelcome ? 'Home' : 'Welcome'}
             screenOptions={{

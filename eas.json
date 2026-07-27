@@ -27,9 +27,9 @@
   "submit": {
     "production": {
       "ios": {
-        "appleId": "REPLACE_APPLE_ID_EMAIL",
-        "ascAppId": "REPLACE_APP_STORE_CONNECT_APP_ID",
-        "appleTeamId": "REPLACE_TEAM_ID"
+        "appleId": "Shahabgeravesh@gmail.com",
+        "ascAppId": "6794914193",
+        "appleTeamId": "K8ZK9C85FY"
       }
     }
   }
