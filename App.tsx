@@ -2,11 +2,15 @@ import { useEffect, useState } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import { useFonts } from 'expo-font'
-import { Fraunces_700Bold } from '@expo-google-fonts/fraunces'
 import {
-  Lexend_500Medium,
-  Lexend_700Bold,
-} from '@expo-google-fonts/lexend'
+  SourceSerif4_600SemiBold,
+  SourceSerif4_700Bold,
+} from '@expo-google-fonts/source-serif-4'
+import {
+  SourceSans3_500Medium,
+  SourceSans3_600SemiBold,
+  SourceSans3_700Bold,
+} from '@expo-google-fonts/source-sans-3'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { NavigationContainer } from '@react-navigation/native'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
@@ -52,9 +56,11 @@ export default function App() {
   const [ready, setReady] = useState(false)
   const [seenWelcome, setSeenWelcome] = useState(false)
   const [fontsLoaded] = useFonts({
-    Fraunces_700Bold,
-    Lexend_500Medium,
-    Lexend_700Bold,
+    SourceSerif4_600SemiBold,
+    SourceSerif4_700Bold,
+    SourceSans3_500Medium,
+    SourceSans3_600SemiBold,
+    SourceSans3_700Bold,
   })
 
   useEffect(() => {

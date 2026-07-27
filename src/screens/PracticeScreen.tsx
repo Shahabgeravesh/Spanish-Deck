@@ -33,18 +33,24 @@ import { flushStorage, pullKey } from '../lib/storage'
 import { recordCardReviewed } from '../lib/streak'
 import { shareProgress } from '../lib/share'
 import { FLASH_TRACKS, getFlashDeck, type FlashTrackId } from '../lib/tracks'
-import { colors, decks, liftHero, radius, space, type DeckId } from '../theme/tokens'
-import { fonts } from '../theme/typography'
+import { colorCards } from '../data/colors'
+import { colors, decks, liftHero, radius, type DeckId } from '../theme/tokens'
+import { deckCopy } from '../theme/deckCopy'
+import { fonts, typeScale } from '../theme/typography'
+import { useAppLayout } from '../theme/layout'
 import { DirectionToggle } from '../components/DirectionToggle'
 import { CardExplain } from '../components/CardExplain'
 import { Atmosphere } from '../components/Atmosphere'
 import { PressDepth } from '../components/PressDepth'
+import { AppButton } from '../components/AppButton'
+import { TrackStartHero } from '../components/TrackStartHero'
+import { TrackMark } from '../components/TrackMark'
 import {
   VerdictFlash,
   type Verdict,
 } from '../components/VerdictFlash'
 
-type Phase = 'pick' | 'study' | 'deckDone'
+type Phase = 'pick' | 'start' | 'study' | 'deckDone'
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Practice'>
 
@@ -59,10 +65,11 @@ function readDeckProgress(id: FlashTrackId): PersistedProgress {
 export function PracticeScreen({ navigation, route }: Props) {
   const initialDeck = route.params?.deck
   const insets = useSafeAreaInsets()
+  const { isTablet, contentPad } = useAppLayout()
   const [deckId, setDeckId] = useState<FlashTrackId>(
     initialDeck ?? 'foundations',
   )
-  const [phase, setPhase] = useState<Phase>(initialDeck ? 'study' : 'pick')
+  const [phase, setPhase] = useState<Phase>(initialDeck ? 'start' : 'pick')
   const [reverse, setReverse] = useState(
     () => route.params?.reverse ?? getTrackReverse(initialDeck ?? 'foundations'),
   )
@@ -91,6 +98,7 @@ export function PracticeScreen({ navigation, route }: Props) {
   const def = FLASH_TRACKS[deckId]
   const deck = useMemo(() => getFlashDeck(deckId), [deckId])
   const meta = decks[deckId]
+  const copy = deckCopy[deckId]
 
   const [progress, setProgress] = useState<PersistedProgress>(() =>
     readDeckProgress(initialDeck ?? 'foundations'),
@@ -103,6 +111,12 @@ export function PracticeScreen({ navigation, route }: Props) {
   const current = deck.find((c) => c.id === currentId)
   const streak =
     currentId != null ? (progress.byId[String(currentId)]?.streak ?? 0) : 0
+
+  const hasSavedProgress =
+    learned > 0 || Object.values(progress.byId).some((p) => p.streak > 0)
+
+  const previewCard = deck[0]
+  const colorPreview = deckId === 'colors' ? colorCards.find((c) => c.swatch) : null
 
   const persist = useCallback(
     (next: PersistedProgress) => {
@@ -147,8 +161,16 @@ export function PracticeScreen({ navigation, route }: Props) {
   )
 
   useEffect(() => {
-    if (initialDeck) void beginSession(initialDeck)
-  }, [beginSession, initialDeck])
+    if (!initialDeck) return
+    setDeckId(initialDeck)
+    setReverse(route.params?.reverse ?? getTrackReverse(initialDeck))
+    setProgress(readDeckProgress(initialDeck))
+    if (route.params?.reveal) {
+      void beginSession(initialDeck)
+    } else {
+      setPhase('start')
+    }
+  }, [initialDeck, beginSession, route.params?.reveal, route.params?.reverse])
 
   useFocusEffect(
     useCallback(() => {
@@ -175,8 +197,16 @@ export function PracticeScreen({ navigation, route }: Props) {
     setSpeaking(false)
     saveProgress(progress, def.storageKey, deck)
     void flushStorage()
+    setDeckId(id)
     setReverse(getTrackReverse(id))
-    void beginSession(id)
+    setProgress(readDeckProgress(id))
+    setPhase('start')
+    setFlipped(false)
+    saveSession({ lastTrack: id })
+  }
+
+  const openStartForDeck = (id: FlashTrackId) => {
+    selectDeck(id)
   }
 
   const flip = () => {
@@ -269,7 +299,8 @@ export function PracticeScreen({ navigation, route }: Props) {
             setProgress(fresh)
             saveProgress(fresh, def.storageKey, deck)
             void flushStorage()
-            void beginSession(deckId, fresh)
+            setPhase('start')
+            setFlipped(false)
           },
         },
       ],
@@ -288,62 +319,153 @@ export function PracticeScreen({ navigation, route }: Props) {
     : ''
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 8 }]}>
+    <View
+      style={[
+        styles.root,
+        {
+          paddingTop: insets.top + 8,
+          paddingHorizontal: contentPad,
+          paddingBottom: insets.bottom + 20,
+        },
+      ]}
+    >
       <Atmosphere tone="practice" />
 
       <View style={styles.topBar}>
-        <Pressable onPress={onBack} hitSlop={12}>
+        <Pressable onPress={onBack} hitSlop={12} style={styles.topHit}>
           <Text style={styles.backText}>← Home</Text>
         </Pressable>
-        <Text style={styles.topTitle}>Practice</Text>
-        <Pressable onPress={resetDeck} hitSlop={12}>
-          <Text style={styles.resetText}>Reset</Text>
-        </Pressable>
+        <Text style={styles.topTitle}>
+          {phase === 'pick' ? 'Practice' : meta.label}
+        </Text>
+        {phase === 'study' || phase === 'deckDone' ? (
+          <Pressable onPress={resetDeck} hitSlop={12} style={styles.topHit}>
+            <Text style={styles.resetText}>Reset</Text>
+          </Pressable>
+        ) : (
+          <View style={styles.topHit} />
+        )}
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chips}
-        style={styles.chipScroll}
-      >
-        {DECK_ORDER.map((id) => {
-          const active = id === deckId
-          const tint = decks[id].tint
-          return (
-            <Pressable
-              key={id}
-              onPress={() => selectDeck(id)}
-              style={[
-                styles.chip,
-                active && {
-                  backgroundColor: tint,
-                  borderColor: tint,
-                },
-              ]}
-            >
-              <Text style={[styles.chipText, active && styles.chipTextOn]}>
-                {decks[id].label}
-              </Text>
-            </Pressable>
-          )
-        })}
-      </ScrollView>
+      {(phase === 'start' || phase === 'study' || phase === 'deckDone') && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}
+          style={styles.chipScroll}
+        >
+          {DECK_ORDER.map((id) => {
+            const active = id === deckId
+            const tint = decks[id].tint
+            return (
+              <Pressable
+                key={id}
+                onPress={() => selectDeck(id)}
+                style={[
+                  styles.chip,
+                  active && {
+                    backgroundColor: tint,
+                    borderColor: tint,
+                  },
+                ]}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextOn]}>
+                  {decks[id].label}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </ScrollView>
+      )}
 
       {phase === 'pick' && (
-        <View style={styles.panel}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.pickScroll}
+        >
           <Text style={styles.heroTitle}>Pick a deck</Text>
           <Text style={styles.blurb}>
-            Study the full deck like on the website. Progress is saved until you
-            hit Reset.
+            Choose a track to study. Progress stays saved until you hit Reset.
           </Text>
-          <Pressable
-            style={styles.primary}
-            onPress={() => void beginSession(deckId)}
-          >
-            <Text style={styles.primaryText}>Start {meta.label}</Text>
-          </Pressable>
-        </View>
+          <View style={styles.pickGrid}>
+            {DECK_ORDER.map((id) => {
+              const d = getFlashDeck(id)
+              const p = readDeckProgress(id)
+              const pct = deckMasteryPercent(d, p.byId)
+              return (
+                <PressDepth
+                  key={id}
+                  style={styles.pickCard}
+                  depth={0.03}
+                  haptic="selection"
+                  onPress={() => openStartForDeck(id)}
+                >
+                  <TrackMark id={id} tint={decks[id].tint} size={44} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.pickTitle}>{decks[id].label}</Text>
+                    <Text style={styles.pickMeta}>{pct}% mastered</Text>
+                  </View>
+                </PressDepth>
+              )
+            })}
+          </View>
+        </ScrollView>
+      )}
+
+      {phase === 'start' && (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.startScroll}
+        >
+          <TrackStartHero
+            trackId={deckId}
+            tint={meta.tint}
+            title={copy.title}
+            subtitle={copy.subtitle}
+            description={copy.description}
+            masteryPct={mastery}
+            masteryDetail={`${learned} of ${deck.length} cards learned · ${learningLeft} still learning`}
+            stats={[
+              { label: 'Cards', value: String(deck.length) },
+              { label: 'Learning', value: String(learningLeft) },
+              { label: 'Learned', value: String(learned) },
+            ]}
+            previewPrompt={previewCard?.front ?? copy.title}
+            previewAnswer={previewCard?.back ?? ''}
+            previewExtra={
+              colorPreview?.swatch && !colorPreview.swatch.includes('gradient') ? (
+                <View
+                  style={[
+                    styles.previewSwatch,
+                    { backgroundColor: colorPreview.swatch },
+                  ]}
+                />
+              ) : null
+            }
+            actions={
+              <>
+                <AppButton
+                  label={
+                    hasSavedProgress ? 'Continue studying' : 'Start studying'
+                  }
+                  onPress={() => void beginSession(deckId)}
+                />
+                {hasSavedProgress ? (
+                  <AppButton
+                    label="Reset this track"
+                    variant="secondary"
+                    onPress={resetDeck}
+                  />
+                ) : null}
+              </>
+            }
+            footer={
+              <Text style={styles.startFooter}>
+                {meta.label} · {deck.length} cards · always shuffled
+              </Text>
+            }
+          />
+        </ScrollView>
       )}
 
       {phase === 'study' && current && (
@@ -376,6 +498,7 @@ export function PracticeScreen({ navigation, route }: Props) {
                   styles.card,
                   {
                     borderColor: meta.tint,
+                    minHeight: isTablet ? 260 : 180,
                     transform: [
                       {
                         scale: flipAnim.interpolate({
@@ -412,7 +535,12 @@ export function PracticeScreen({ navigation, route }: Props) {
                       ? 'Español'
                       : 'English'}
                 </Text>
-                <Text style={styles.cardText}>
+                <Text
+                  style={[
+                    styles.cardText,
+                    { fontSize: typeScale('cardPrompt', isTablet) },
+                  ]}
+                >
                   {flipped ? answer : prompt}
                 </Text>
                 {!flipped ? (
@@ -480,23 +608,21 @@ export function PracticeScreen({ navigation, route }: Props) {
             {learned} of {deck.length} cards learned. Progress stays saved —
             Reset only if you want to start this deck over.
           </Text>
-          <Pressable
-            style={styles.primary}
+          <AppButton
+            label="Share"
             onPress={() => {
               void shareProgress({
                 overall: mastery,
                 deckLabel: meta.label,
               })
             }}
-          >
-            <Text style={styles.primaryText}>Share</Text>
-          </Pressable>
-          <Pressable style={styles.secondary} onPress={onBack}>
-            <Text style={styles.secondaryText}>Back home</Text>
-          </Pressable>
-          <Pressable style={styles.secondary} onPress={resetDeck}>
-            <Text style={styles.secondaryText}>Reset this deck</Text>
-          </Pressable>
+          />
+          <AppButton label="Back home" variant="secondary" onPress={onBack} />
+          <AppButton
+            label="Reset this deck"
+            variant="danger"
+            onPress={resetDeck}
+          />
         </View>
       )}
     </View>
@@ -504,12 +630,17 @@ export function PracticeScreen({ navigation, route }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, paddingHorizontal: space.lg, paddingBottom: 28 },
+  root: { flex: 1 },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 14,
+  },
+  topHit: {
+    minWidth: 64,
+    minHeight: 44,
+    justifyContent: 'center',
   },
   backText: {
     fontFamily: fonts.uiBold,
@@ -520,6 +651,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.uiBold,
     color: colors.bad,
     fontSize: 15,
+    textAlign: 'right',
   },
   topTitle: {
     fontFamily: fonts.display,
@@ -527,11 +659,13 @@ const styles = StyleSheet.create({
     color: colors.ink,
     letterSpacing: -0.3,
   },
-  chipScroll: { flexGrow: 0, marginBottom: 16 },
+  chipScroll: { flexGrow: 0, marginBottom: 12 },
   chips: { gap: 8, paddingRight: 8 },
   chip: {
     paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingVertical: 11,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: radius.sm,
     backgroundColor: colors.surfaceMute,
     borderWidth: 1,
@@ -543,6 +677,41 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   chipTextOn: { color: colors.onAccent },
+  pickScroll: { gap: 12, paddingBottom: 32 },
+  pickGrid: { gap: 10 },
+  pickCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
+  pickTitle: {
+    fontFamily: fonts.display,
+    fontSize: 18,
+    color: colors.ink,
+  },
+  pickMeta: {
+    fontFamily: fonts.ui,
+    fontSize: 13,
+    color: colors.inkMuted,
+  },
+  startScroll: { paddingBottom: 40 },
+  startFooter: {
+    fontFamily: fonts.ui,
+    fontSize: 13,
+    color: colors.inkMuted,
+  },
+  previewSwatch: {
+    height: 36,
+    borderRadius: radius.sm,
+    marginBottom: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
   panel: { flex: 1, justifyContent: 'space-between', gap: 12 },
   studyTop: { flex: 1, gap: 12, minHeight: 0 },
   heroTitle: {
@@ -604,9 +773,7 @@ const styles = StyleSheet.create({
   },
   cardLabel: {
     fontFamily: fonts.uiBold,
-    fontSize: 11,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
+    fontSize: 12,
     color: colors.inkMuted,
     marginBottom: 12,
   },
@@ -637,8 +804,9 @@ const styles = StyleSheet.create({
   },
   listenHit: {
     justifyContent: 'center',
-    paddingHorizontal: 2,
-    minWidth: 52,
+    paddingHorizontal: 4,
+    minWidth: 56,
+    minHeight: 54,
   },
   listenLink: {
     fontFamily: fonts.uiBold,
@@ -682,28 +850,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   disabled: { opacity: 0.45 },
-  primary: {
-    backgroundColor: colors.coral,
-    borderRadius: radius.md,
-    paddingVertical: 16,
-    alignItems: 'center',
-    ...liftHero,
-  },
-  primaryText: {
-    fontFamily: fonts.uiBold,
-    color: colors.onAccent,
-    fontSize: 17,
-  },
-  secondary: {
-    borderRadius: radius.md,
-    paddingVertical: 14,
-    alignItems: 'center',
-    backgroundColor: colors.surfaceMute,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  secondaryText: {
-    fontFamily: fonts.uiBold,
-    color: colors.ink,
-  },
 })

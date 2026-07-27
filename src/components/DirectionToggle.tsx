@@ -41,8 +41,10 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   btn: {
-    paddingVertical: 8,
+    paddingVertical: 10,
     paddingHorizontal: 14,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: radius.sm - 2,
   },
   btnOn: {

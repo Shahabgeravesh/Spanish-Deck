@@ -6,6 +6,8 @@ import {
   TextInput,
   View,
   ScrollView,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
@@ -21,20 +23,30 @@ import {
   saveExamProgress,
   sectionBestPercent,
 } from '../lib/examProgress'
+import { saveSession } from '../lib/session'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
-import { colors, lift, radius, space } from '../theme/tokens'
-import { fonts } from '../theme/typography'
+import { colors, lift, liftSoft, radius, space } from '../theme/tokens'
+import { fonts, type, typeScale } from '../theme/typography'
+import { useAppLayout } from '../theme/layout'
 import { Atmosphere } from '../components/Atmosphere'
+import { AppButton } from '../components/AppButton'
+import { ProgressMeter } from '../components/ProgressMeter'
+import { TrackMark } from '../components/TrackMark'
 import type { RootStackParamList } from '../navigation/types'
 
 type Phase = 'start' | 'exam' | 'result'
 type Props = NativeStackScreenProps<RootStackParamList, 'Exam'>
 
+const QUESTION_COUNTS = [8, 12, 16] as const
+
 export function ExamScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets()
+  const { isTablet, useTwoColumns, contentPad, maxContentWidth } =
+    useAppLayout()
   const onBack = () => navigation.goBack()
   const [phase, setPhase] = useState<Phase>('start')
   const [section, setSection] = useState<ExamSectionId>('foundations')
+  const [questionCount, setQuestionCount] = useState<number>(12)
   const [progress, setProgress] = useState(loadExamProgress)
   const [queue, setQueue] = useState<ExamQuestion[]>([])
   const [index, setIndex] = useState(0)
@@ -44,12 +56,14 @@ export function ExamScreen({ navigation }: Props) {
   const [score, setScore] = useState(0)
 
   const current = queue[index]
-  const sectionLabel =
-    EXAM_SECTIONS.find((s) => s.id === section)?.label ?? section
+  const sectionMeta = EXAM_SECTIONS.find((s) => s.id === section)
+  const sectionLabel = sectionMeta?.label ?? section
   const best = sectionBestPercent(progress, section)
+  const approxMinutes = Math.max(3, Math.round(questionCount * 0.4))
 
   const start = () => {
-    setQueue(buildExamQuestions(section, 12))
+    saveSession({ lastTrack: 'exam' })
+    setQueue(buildExamQuestions(section, questionCount))
     setIndex(0)
     setScore(0)
     setInput('')
@@ -94,114 +108,218 @@ export function ExamScreen({ navigation }: Props) {
   return (
     <View style={styles.root}>
       <Atmosphere tone="exam" />
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 40 },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <Pressable onPress={onBack} style={styles.back}>
-          <Text style={styles.backText}>← Home</Text>
-        </Pressable>
-        <Text style={styles.title}>Exam</Text>
+        <ScrollView
+          contentContainerStyle={[
+            styles.content,
+            {
+              paddingTop: insets.top + 12,
+              paddingBottom: insets.bottom + 40,
+              paddingHorizontal: contentPad,
+              maxWidth: maxContentWidth,
+              width: '100%',
+              alignSelf: 'center',
+            },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <Pressable onPress={onBack} style={styles.back} hitSlop={12}>
+            <Text style={styles.backText}>← Home</Text>
+          </Pressable>
 
-        {phase === 'start' && (
-          <View style={styles.panel}>
-            <Text style={styles.blurb}>
-              Type answers without peeking. Best for {sectionLabel}: {best}%
-            </Text>
-            <View style={styles.chips}>
-              {EXAM_SECTIONS.map((s) => (
-                <Pressable
-                  key={s.id}
-                  style={[styles.chip, section === s.id && styles.chipOn]}
-                  onPress={() => setSection(s.id)}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      section === s.id && styles.chipTextOn,
-                    ]}
-                  >
-                    {s.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            <Pressable style={styles.primary} onPress={start}>
-              <Text style={styles.primaryText}>Start exam</Text>
-            </Pressable>
-          </View>
-        )}
-
-        {phase === 'exam' && current && (
-          <View style={styles.panel}>
-            <View style={styles.metaRow}>
-              <Text style={styles.meta}>
-                {index + 1} / {queue.length}
-              </Text>
-              <Text style={styles.score}>Score {score}</Text>
-            </View>
-            <Text style={styles.instruction}>{current.instruction}</Text>
-            <Text style={styles.prompt}>{current.prompt}</Text>
-            {current.cloze ? (
-              <Text style={styles.cloze}>{current.cloze}</Text>
-            ) : null}
-            <TextInput
-              style={[
-                styles.input,
-                checked && (wasCorrect ? styles.inputOk : styles.inputBad),
-              ]}
-              value={input}
-              onChangeText={setInput}
-              editable={!checked}
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholder="Type your answer…"
-              placeholderTextColor={colors.inkMuted}
-            />
-            {checked && (
+          <View style={styles.headerRow}>
+            <TrackMark id="exam" tint={colors.coral} size={isTablet ? 60 : 52} />
+            <View style={{ flex: 1, gap: 4 }}>
               <Text
                 style={[
-                  styles.feedback,
-                  wasCorrect ? styles.feedbackOk : styles.feedbackBad,
+                  styles.title,
+                  { fontSize: typeScale('page', isTablet) },
                 ]}
               >
-                {wasCorrect ? 'Correct' : `Answer: ${current.answers[0]}`}
+                Exam
               </Text>
-            )}
-            <Pressable style={styles.primary} onPress={onPrimary}>
-              <Text style={styles.primaryText}>
-                {!checked
-                  ? 'Check'
-                  : index >= queue.length - 1
-                    ? 'Finish'
-                    : 'Next'}
-              </Text>
-            </Pressable>
+              <Text style={styles.subtitle}>Test what you know</Text>
+            </View>
           </View>
-        )}
 
-        {phase === 'result' && (
-          <View style={styles.panel}>
-            <Text style={styles.doneTitle}>
-              {score} / {queue.length}
-            </Text>
-            <Text style={styles.blurb}>
-              {Math.round((score / Math.max(1, queue.length)) * 100)}% on{' '}
-              {sectionLabel}
-            </Text>
-            <Pressable
-              style={styles.primary}
-              onPress={() => setPhase('start')}
+          {phase === 'start' && (
+            <View
+              style={[styles.landing, useTwoColumns && styles.landingSplit]}
             >
-              <Text style={styles.primaryText}>Try another</Text>
-            </Pressable>
-          </View>
-        )}
-      </ScrollView>
+              <View style={styles.landingMain}>
+                <Text style={styles.blurb}>
+                  Type answers without peeking. Choose a chapter and question
+                  count, then prove what you have learned.
+                </Text>
+
+                <Text style={styles.filterLabel}>Chapter</Text>
+                <View style={styles.chips}>
+                  {EXAM_SECTIONS.map((s) => (
+                    <Pressable
+                      key={s.id}
+                      style={[
+                        styles.chip,
+                        section === s.id && styles.chipOn,
+                      ]}
+                      onPress={() => setSection(s.id)}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          section === s.id && styles.chipTextOn,
+                        ]}
+                      >
+                        {s.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <Text style={styles.filterLabel}>Questions</Text>
+                <View style={styles.chips}>
+                  {QUESTION_COUNTS.map((n) => (
+                    <Pressable
+                      key={n}
+                      style={[
+                        styles.chip,
+                        questionCount === n && styles.chipOn,
+                      ]}
+                      onPress={() => setQuestionCount(n)}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          questionCount === n && styles.chipTextOn,
+                        ]}
+                      >
+                        {n}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <AppButton label="Start exam" onPress={start} />
+              </View>
+
+              <View style={styles.summary}>
+                <Text style={styles.summaryTitle}>Exam preview</Text>
+                <Text style={styles.summaryLine}>
+                  {sectionMeta?.blurb ?? 'Typed answers without peeking.'}
+                </Text>
+                <View style={styles.summaryList}>
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryKey}>Chapter</Text>
+                    <Text style={styles.summaryVal}>{sectionLabel}</Text>
+                  </View>
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryKey}>Questions</Text>
+                    <Text style={styles.summaryVal}>{questionCount}</Text>
+                  </View>
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryKey}>About</Text>
+                    <Text style={styles.summaryVal}>
+                      {approxMinutes} min
+                    </Text>
+                  </View>
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryKey}>Best score</Text>
+                    <Text style={styles.summaryVal}>
+                      {best > 0 ? `${best}%` : '—'}
+                    </Text>
+                  </View>
+                </View>
+                <ProgressMeter
+                  label="Best for this chapter"
+                  percent={best}
+                  tint={colors.coral}
+                  size="sm"
+                />
+              </View>
+            </View>
+          )}
+
+          {phase === 'exam' && current && (
+            <View style={styles.panel}>
+              <View style={styles.metaRow}>
+                <Text style={styles.meta}>
+                  {index + 1} / {queue.length}
+                </Text>
+                <Text style={styles.score}>Score {score}</Text>
+              </View>
+              <Text style={styles.instruction}>{current.instruction}</Text>
+              <Text
+                style={[
+                  styles.prompt,
+                  { fontSize: typeScale('cardPrompt', isTablet) },
+                ]}
+              >
+                {current.prompt}
+              </Text>
+              {current.cloze ? (
+                <Text style={styles.cloze}>{current.cloze}</Text>
+              ) : null}
+              <TextInput
+                style={[
+                  styles.input,
+                  checked && (wasCorrect ? styles.inputOk : styles.inputBad),
+                ]}
+                value={input}
+                onChangeText={setInput}
+                editable={!checked}
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder="Type your answer…"
+                placeholderTextColor={colors.inkMuted}
+              />
+              {checked && (
+                <Text
+                  style={[
+                    styles.feedback,
+                    wasCorrect ? styles.feedbackOk : styles.feedbackBad,
+                  ]}
+                >
+                  {wasCorrect ? 'Correct' : `Answer: ${current.answers[0]}`}
+                </Text>
+              )}
+              <AppButton
+                label={
+                  !checked
+                    ? 'Check'
+                    : index >= queue.length - 1
+                      ? 'Finish'
+                      : 'Next'
+                }
+                onPress={onPrimary}
+              />
+            </View>
+          )}
+
+          {phase === 'result' && (
+            <View style={styles.panel}>
+              <Text
+                style={[
+                  styles.doneTitle,
+                  { fontSize: typeScale('display', isTablet) + 12 },
+                ]}
+              >
+                {score} / {queue.length}
+              </Text>
+              <Text style={styles.blurb}>
+                {Math.round((score / Math.max(1, queue.length)) * 100)}% on{' '}
+                {sectionLabel}
+              </Text>
+              <AppButton
+                label="Try another"
+                onPress={() => setPhase('start')}
+              />
+            </View>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   )
 }
@@ -209,57 +327,110 @@ export function ExamScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: {
-    paddingHorizontal: space.lg,
-    gap: 8,
+    gap: 12,
   },
-  back: { alignSelf: 'flex-start', marginBottom: 4 },
+  back: {
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    justifyContent: 'center',
+  },
   backText: {
     fontFamily: fonts.uiBold,
     color: colors.accentDeep,
     fontSize: 16,
   },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
   title: {
     fontFamily: fonts.display,
-    fontSize: 36,
     color: colors.ink,
     letterSpacing: -0.8,
-    marginBottom: 8,
   },
+  subtitle: {
+    fontFamily: fonts.uiSemi,
+    fontSize: type.label,
+    color: colors.inkMuted,
+  },
+  landing: { gap: 16 },
+  landingSplit: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 18,
+  },
+  landingMain: { flex: 1.2, gap: 12, minWidth: 0 },
   panel: { gap: 14 },
   blurb: {
     fontFamily: fonts.ui,
     color: colors.inkMuted,
     lineHeight: 24,
-    fontSize: 16,
+    fontSize: type.body,
+  },
+  filterLabel: {
+    fontFamily: fonts.uiBold,
+    fontSize: type.meta,
+    color: colors.inkSoft,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingVertical: 11,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: radius.sm,
     backgroundColor: colors.surfaceMute,
     borderWidth: 1,
     borderColor: colors.line,
   },
   chipOn: {
-    backgroundColor: colors.coral,
+    backgroundColor: colors.coralSoft,
     borderColor: colors.coral,
+    borderWidth: 2,
   },
   chipText: {
     fontFamily: fonts.uiBold,
     color: colors.inkMuted,
   },
-  chipTextOn: { color: colors.onAccent },
-  primary: {
-    backgroundColor: colors.coral,
-    borderRadius: radius.md,
-    paddingVertical: 16,
-    alignItems: 'center',
+  chipTextOn: { color: colors.coral },
+  summary: {
+    flex: 0.9,
+    gap: 10,
+    padding: space.lg,
+    borderRadius: radius.xl,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+    ...lift,
+    maxWidth: 340,
   },
-  primaryText: {
+  summaryTitle: {
+    fontFamily: fonts.display,
+    fontSize: type.section,
+    color: colors.ink,
+  },
+  summaryLine: {
+    fontFamily: fonts.ui,
+    fontSize: type.label,
+    color: colors.inkMuted,
+    lineHeight: 20,
+  },
+  summaryList: { gap: 8 },
+  summaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  summaryKey: {
+    fontFamily: fonts.ui,
+    fontSize: type.label,
+    color: colors.inkMuted,
+  },
+  summaryVal: {
     fontFamily: fonts.uiBold,
-    color: colors.onAccent,
-    fontSize: 17,
+    fontSize: type.label,
+    color: colors.ink,
   },
   metaRow: {
     flexDirection: 'row',
@@ -277,18 +448,15 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   instruction: {
-    textTransform: 'uppercase',
-    letterSpacing: 1.1,
-    fontSize: 11,
+    fontSize: 12,
     fontFamily: fonts.uiBold,
     color: colors.coral,
   },
   prompt: {
     fontFamily: fonts.display,
-    fontSize: 26,
     color: colors.ink,
     letterSpacing: -0.4,
-    lineHeight: 32,
+    lineHeight: 34,
   },
   cloze: {
     backgroundColor: colors.surface,
@@ -299,7 +467,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontFamily: fonts.uiBold,
     color: colors.ink,
-    ...lift,
+    ...liftSoft,
   },
   input: {
     backgroundColor: colors.surface,
@@ -311,6 +479,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontFamily: fonts.ui,
     color: colors.ink,
+    minHeight: 52,
   },
   inputOk: { borderColor: colors.good, backgroundColor: colors.goodSoft },
   inputBad: { borderColor: colors.bad, backgroundColor: colors.badSoft },
@@ -322,7 +491,6 @@ const styles = StyleSheet.create({
   feedbackBad: { color: colors.bad },
   doneTitle: {
     fontFamily: fonts.display,
-    fontSize: 48,
     color: colors.ink,
     letterSpacing: -1,
   },

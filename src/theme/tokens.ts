@@ -118,13 +118,13 @@ export const modes = {
   },
   stories: {
     label: 'Stories',
-    blurb: 'Short nights',
+    blurb: 'Read and listen',
     tint: colors.mint,
     soft: colors.mintSoft,
   },
   exam: {
     label: 'Exam',
-    blurb: 'No peeking',
+    blurb: 'Test what you know',
     tint: colors.coral,
     soft: colors.coralSoft,
   },
@@ -134,10 +134,10 @@ export type ModeId = keyof typeof modes
 
 /** Deck accents stay inside the same four-hue family. */
 export const decks = {
-  foundations: { label: 'Basics', tint: colors.mint },
+  foundations: { label: 'Foundations', tint: colors.mint },
   grammar: { label: 'Grammar', tint: colors.gold },
   phrases: { label: 'Requests', tint: colors.coral },
-  daily: { label: 'Daily', tint: colors.mintDeep },
+  daily: { label: 'Daily Life', tint: colors.mintDeep },
   verbs: { label: 'Verbs', tint: colors.rose },
   numbers: { label: 'Numbers', tint: colors.accent },
   colors: { label: 'Colors', tint: colors.sky },

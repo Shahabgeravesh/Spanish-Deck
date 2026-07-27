@@ -2,4 +2,4 @@
 export const APP_NAME = 'Spanish Deck'
 
 /** One-line promise under the brand */
-export const APP_TAGLINE = 'Flashcards, stories & exams'
+export const APP_TAGLINE = 'Learn Spanish with focused practice'

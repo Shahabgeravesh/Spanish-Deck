@@ -159,7 +159,7 @@ export function WelcomeScreen({ navigation }: Props) {
       >
         <Text style={styles.headline}>Learn Spanish that sticks.</Text>
         <Text style={styles.sub}>
-          Flashcards, stories, and exams — calm practice on your phone.
+          Flashcards, stories, and exams — practice consistently on your phone.
         </Text>
         <PressDepth
           onPress={start}
