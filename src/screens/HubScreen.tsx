@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
 import {
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -24,7 +23,6 @@ import { loadStoryProgress } from '../lib/storyProgress'
 import { stories } from '../data/stories'
 import { pullKey } from '../lib/storage'
 import { loadStreak, type StreakState } from '../lib/streak'
-import { shareProgress } from '../lib/share'
 import {
   colors,
   decks,
@@ -167,11 +165,6 @@ export function HubScreen({ navigation }: Props) {
     else navigation.navigate('Practice', { deck: item.id })
   }
 
-  const onShare = async () => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
-    await shareProgress({ streak, overall })
-  }
-
   const renderDeckCard = (id: FlashTrackId, featured = false) => {
     const meta = decks[id]
     const s = deckStats(id)
@@ -237,9 +230,6 @@ export function HubScreen({ navigation }: Props) {
           >
             {APP_NAME}
           </Text>
-          <Pressable onPress={() => void onShare()} hitSlop={12}>
-            <Text style={styles.shareLink}>Share</Text>
-          </Pressable>
         </View>
         <Text
           style={[styles.tagline, { fontSize: typeScale('body', isTablet) }]}
@@ -418,7 +408,6 @@ const styles = StyleSheet.create({
   topRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    justifyContent: 'space-between',
   },
   brand: {
     fontFamily: fonts.display,
@@ -426,14 +415,6 @@ const styles = StyleSheet.create({
     letterSpacing: -1.4,
     lineHeight: 44,
     flexShrink: 1,
-  },
-  shareLink: {
-    fontFamily: fonts.uiBold,
-    color: colors.coral,
-    fontSize: type.label,
-    paddingBottom: 8,
-    minHeight: 44,
-    textAlignVertical: 'center',
   },
   tagline: {
     fontFamily: fonts.uiSemi,
