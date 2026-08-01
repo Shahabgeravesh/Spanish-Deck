@@ -25,6 +25,9 @@
       }
     },
     "privacy": "https://shahabgeravesh.github.io/Spanish-Flashcard/privacy.html",
+    "plugins": [
+      "./plugins/withStripDevClientNetwork.js"
+    ],
     "android": {
       "package": "com.habla.spanish",
       "versionCode": 1,

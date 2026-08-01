@@ -23,7 +23,7 @@ type Props = {
 }
 
 /**
- * Premium pressable — scales into depth with a soft spring + haptic.
+ * Tactile pressable — scales into depth with a soft spring + haptic.
  * Flex/layout styles apply to the outer wrapper so buttons keep their size.
  */
 export function PressDepth({

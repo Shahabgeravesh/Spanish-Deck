@@ -337,7 +337,7 @@ export function HubScreen({ navigation }: Props) {
           <View style={[styles.section, useTwoColumns && styles.featureCol]}>
             <Text style={styles.sectionTitle}>Build understanding</Text>
             <Text style={styles.sectionMeta}>
-              Short stories with listening and line tracking
+              Short stories with listening and line progress
             </Text>
             <PressDepth
               style={[styles.card, styles.cardFeatured]}
